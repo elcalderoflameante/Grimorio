@@ -104,7 +104,7 @@ async Task<UserDto> Update(UserDto user, UpdateUserDto data)
 async Task<EmployeeDto> SetEmployee(Employee staff, bool active)
 {
     await using var db = Db();
-    return await new UpdateEmployeeCommandHandler(db, mapper).Handle(new UpdateEmployeeCommand
+    return await new UpdateEmployeeCommandHandler(db, mapper, hashing).Handle(new UpdateEmployeeCommand
     {
         EmployeeId = staff.Id, BranchId = staff.BranchId, FirstName = staff.FirstName, LastName = staff.LastName,
         Email = staff.Email, IdentificationNumber = staff.IdentificationNumber, PositionId = staff.PositionId,

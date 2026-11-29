@@ -6,6 +6,8 @@ import type { UploadChangeParam, UploadFile } from 'antd/es/upload';
 import { employeeApi, payrollApi, positionApi } from '../../services/api';
 import { ContractType, PayrollRoleDetailType, PayrollRoleStatus, type EmployeeDto, type PositionDto, type CreateEmployeeDto, type UpdateEmployeeDto, type ContractTypeValue, type PayrollRoleDto, type PayrollRoleDetailDto } from '../../types';
 import { isValidEcuadorCedula, isValidEcuadorCell } from '../../utils/ecuadorValidators';
+import type { EmployeeAccessDto } from '../../types';
+import EmployeeAccessFields from './EmployeeAccessFields';
 
 interface CameraAccessError {
   name?: string;
@@ -22,6 +24,12 @@ interface ApiValidationError {
 }
 
 interface EmployeeFormValues {
+  terminationDate?: Dayjs;
+  accessAction?: 'Keep' | EmployeeAccessDto['action'];
+  accessEmail?: string;
+  accessPassword?: string;
+  accessRoles?: string[];
+  accessUserId?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -100,7 +108,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
   const [positions, setPositions] = useState<PositionDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [linkedUser, setLinkedUser] = useState<Pick<EmployeeDto, 'userId' | 'userEmail' | 'userIsActive'> | null>(null);
+  const [linkedUser, setLinkedUser] = useState<Pick<EmployeeDto, 'userId' | 'userEmail' | 'userIsActive' | 'userRoles'> | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [showCamera, setShowCamera] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -129,6 +137,10 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
       const employee: EmployeeDto = response.data;
       setLinkedUser(employee);
       form.setFieldsValue({
+        accessAction: 'Keep',
+        accessEmail: employee.email,
+        accessPassword: undefined,
+        terminationDate: employee.terminationDate ? dayjs(employee.terminationDate) : undefined,
         firstName: employee.firstName,
         lastName: employee.lastName,
         email: employee.email,
@@ -393,7 +405,9 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
     }
 
     form.resetFields();
+    setLinkedUser(null);
     form.setFieldsValue({
+      accessAction: 'Keep',
       contractType: ContractType.FullTime,
       weeklyMinHours: 40,
       weeklyMaxHours: 40,
@@ -444,19 +458,14 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
   const handleSave = async (values: EmployeeFormValues) => {
     setSaving(true);
     try {
-      console.log('=== INICIO GUARDADO ===');
-      console.log('Valores del formulario completos:', values);
-      console.log('Foto:', values.photo ? `${Math.round((values.photo.length * 3) / 4 / 1024)}KB` : 'sin foto');
-      console.log('Fecha nacimiento:', values.dateOfBirth?.toISOString() || 'sin fecha');
-      console.log('Estado civil:', values.civilStatus);
-      console.log('Sexo:', values.sex);
-      console.log('Nacionalidad:', values.nationality);
-      console.log('Contacto emergencia:', values.emergencyContactPerson);
-      console.log('Relación:', values.emergencyContactRelationship);
-      console.log('Teléfono emergencia:', values.emergencyContactPhone);
+      const leaving = !!employeeId && (values.isActive === false || !!values.terminationDate);
+      const access: EmployeeAccessDto | undefined = !leaving && values.accessAction && values.accessAction !== 'Keep'
+        ? { action: values.accessAction, email: values.accessEmail, temporaryPassword: values.accessPassword,
+            roleIds: values.accessRoles, userId: values.accessUserId } : undefined;
       
       if (employeeId) {
         const updateData: UpdateEmployeeDto = {
+          access,
           firstName: values.firstName,
           lastName: values.lastName,
           email: values.email,
@@ -464,7 +473,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
           identificationNumber: values.identificationNumber,
           positionId: values.positionId,
           isActive: values.isActive ?? true,
-          terminationDate: undefined,
+          terminationDate: values.terminationDate?.startOf('day').toISOString(),
           contractType: values.contractType,
           weeklyMinHours: values.weeklyMinHours,
           weeklyMaxHours: values.weeklyMaxHours,
@@ -483,12 +492,11 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
           emergencyContactRelationship: values.emergencyContactRelationship || '',
           emergencyContactPhone: values.emergencyContactPhone || '',
         };
-        console.log('=== UPDATE DATA ===');
-        console.log('Datos de actualización:', JSON.stringify(updateData, null, 2));
         await employeeApi.update(employeeId, updateData);
         message.success('Empleado actualizado');
       } else {
         const createData: CreateEmployeeDto = {
+          access,
           firstName: values.firstName,
           lastName: values.lastName,
           email: values.email,
@@ -514,21 +522,17 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
           emergencyContactRelationship: values.emergencyContactRelationship || '',
           emergencyContactPhone: values.emergencyContactPhone || '',
         };
-        console.log('=== CREATE DATA ===');
-        console.log('Datos de creación:', JSON.stringify(createData, null, 2));
         await employeeApi.create(createData);
         message.success('Empleado creado');
       }
 
       onSaved();
     } catch (error: unknown) {
-      console.error('Error al guardar:', error);
       const err = error as ApiValidationError;
       const errorMessage = err.response?.data?.message || 'Error al guardar';
       const errors = err.response?.data?.errors;
       
       if (errors) {
-        console.error('Detalles del error:', errors);
         message.error(`${errorMessage} - ${JSON.stringify(errors)}`);
       } else {
         message.error(errorMessage);
@@ -542,6 +546,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
     <div>
       <Form
         form={form}
+        disabled={saving}
         layout="vertical"
         onFinish={handleSave}
       >
@@ -832,12 +837,11 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
                             </Col>
                           )}
                         </Row>
-                        {isEdit && <Form.Item label="Usuario vinculado">
-                          {linkedUser?.userId ? <Space wrap>
-                            <Typography.Text>{linkedUser.userEmail}</Typography.Text>
-                            <Tag color={linkedUser.userIsActive ? 'green' : 'default'}>{linkedUser.userIsActive ? 'Activo' : 'Inactivo'}</Tag>
-                          </Space> : <Typography.Text type="secondary">Sin usuario vinculado</Typography.Text>}
+                        {isEdit && <Form.Item name="terminationDate" label="Fecha de salida">
+                          <DatePicker style={{ width: '100%' }} disabledDate={date => date.isAfter(dayjs(), 'day')}
+                            onChange={date => { if (date) form.setFieldValue('isActive', false); }} />
                         </Form.Item>}
+                        <EmployeeAccessFields linkedUser={linkedUser} editing={isEdit} />
                       </Col>
                     </Row>
 

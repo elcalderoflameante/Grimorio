@@ -9,6 +9,7 @@ namespace Grimorio.Application.Features.Employees.Commands;
 /// </summary>
 public class CreateEmployeeCommand : IRequest<EmployeeDto>
 {
+    public EmployeeAccessDto? Access { get; set; }
     public Guid BranchId { get; set; }
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
@@ -45,6 +46,8 @@ public class CreateEmployeeCommand : IRequest<EmployeeDto>
 /// </summary>
 public class UpdateEmployeeCommand : IRequest<EmployeeDto>
 {
+    public Guid ActorId { get; set; }
+    public EmployeeAccessDto? Access { get; set; }
     public Guid EmployeeId { get; set; }
     public Guid BranchId { get; set; }
     public string FirstName { get; set; } = string.Empty;
@@ -83,6 +86,7 @@ public class UpdateEmployeeCommand : IRequest<EmployeeDto>
 /// </summary>
 public class DeleteEmployeeCommand : IRequest<bool>
 {
+    public Guid ActorId { get; set; }
     public Guid EmployeeId { get; set; }
     public Guid BranchId { get; set; }
 }

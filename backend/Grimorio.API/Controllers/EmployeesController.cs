@@ -5,6 +5,8 @@ using Grimorio.Application.DTOs;
 using Grimorio.Application.Features.Employees.Commands;
 using Grimorio.Application.Features.Employees.Queries;
 using System.Security.Claims;
+using Grimorio.API.Services;
+using Grimorio.Infrastructure.Persistence;
 
 namespace Grimorio.API.Controllers;
 
@@ -17,11 +19,26 @@ namespace Grimorio.API.Controllers;
 [Authorize]
 public class EmployeesController : ControllerBase
 {
+    private readonly IAuthorizationService _authorization;
     private readonly IMediator _mediator;
 
-    public EmployeesController(IMediator mediator)
+    public EmployeesController(IMediator mediator, IAuthorizationService authorization)
     {
         _mediator = mediator;
+        _authorization = authorization;
+    }
+
+    private async Task<bool> CanManageAccess(EmployeeAccessDto? access) => access == null ||
+        ((await _authorization.AuthorizeAsync(User, "Admin.Users.Update")).Succeeded &&
+         (access.Action != "Create" || (await _authorization.AuthorizeAsync(User, "Admin.Users.Create")).Succeeded));
+
+    [HttpGet("access-options")]
+    [Authorize(Policy = "RRHH.Employees.View")]
+    [Authorize(Policy = "Admin.Users.Update")]
+    public async Task<IActionResult> AccessOptions()
+    {
+        if (!Guid.TryParse(User.FindFirst("BranchId")?.Value, out var branch)) return Unauthorized();
+        return Ok(await _mediator.Send(new GetEmployeeAccessOptionsQuery(branch)));
     }
 
     /// <summary>
@@ -80,6 +97,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Policy = "RRHH.Employees.Create")]
     public async Task<IActionResult> CreateEmployee([FromBody] CreateEmployeeDto dto)
     {
+        if (!await CanManageAccess(dto.Access)) return Forbid();
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
@@ -89,6 +107,7 @@ public class EmployeesController : ControllerBase
 
         var command = new CreateEmployeeCommand
         {
+            Access = dto.Access,
             BranchId = parsedBranchId,
             FirstName = dto.FirstName,
             LastName = dto.LastName,
@@ -121,6 +140,8 @@ public class EmployeesController : ControllerBase
         try
         {
             var result = await _mediator.Send(command);
+            if (result.UserId.HasValue && dto.Access != null)
+                HttpContext.RequestServices.GetRequiredService<UserSessionRegistry>().Revoke(result.UserId.Value);
             return CreatedAtAction(nameof(GetEmployee), new { id = result.Id }, result);
         }
         catch (InvalidOperationException ex)
@@ -140,6 +161,7 @@ public class EmployeesController : ControllerBase
     [Authorize(Policy = "RRHH.Employees.Update")]
     public async Task<IActionResult> UpdateEmployee(Guid id, [FromBody] UpdateEmployeeDto dto)
     {
+        if (!await CanManageAccess(dto.Access)) return Forbid();
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
@@ -149,6 +171,8 @@ public class EmployeesController : ControllerBase
 
         var command = new UpdateEmployeeCommand
         {
+            ActorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : Guid.Empty,
+            Access = dto.Access,
             EmployeeId = id,
             BranchId = parsedBranchId,
             FirstName = dto.FirstName,
@@ -183,6 +207,8 @@ public class EmployeesController : ControllerBase
         try
         {
             var result = await _mediator.Send(command);
+            if (result.UserId.HasValue && (!result.IsActive || dto.Access != null))
+                HttpContext.RequestServices.GetRequiredService<UserSessionRegistry>().Revoke(result.UserId.Value);
             return Ok(result);
         }
         catch (InvalidOperationException ex)
@@ -208,6 +234,7 @@ public class EmployeesController : ControllerBase
 
         var command = new DeleteEmployeeCommand
         {
+            ActorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) ? actor : Guid.Empty,
             EmployeeId = id,
             BranchId = parsedBranchId
         };
@@ -215,6 +242,8 @@ public class EmployeesController : ControllerBase
         try
         {
             var result = await _mediator.Send(command);
+            await HttpContext.RequestServices.GetRequiredService<UserSessionRegistry>().RevokeEmployeeAsync(
+                HttpContext.RequestServices.GetRequiredService<GrimorioDbContext>(), parsedBranchId, id, CancellationToken.None);
             return Ok(new { message = "Empleado eliminado correctamente." });
         }
         catch (InvalidOperationException ex)

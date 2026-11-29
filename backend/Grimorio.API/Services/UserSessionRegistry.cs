@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Grimorio.Infrastructure.Persistence;
 using Grimorio.Infrastructure.Security;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 
 namespace Grimorio.API.Services;
 
@@ -12,6 +13,12 @@ public sealed class UserSessionRegistry
 
     public void Register(string connectionId, Guid userId, Action abort) => _connections[connectionId] = (userId, abort);
     public void Remove(string connectionId) => _connections.TryRemove(connectionId, out _);
+    public async Task RevokeEmployeeAsync(GrimorioDbContext db, Guid branch, Guid employee, CancellationToken ct)
+    {
+        var users = await db.Users.IgnoreQueryFilters().Where(u => u.BranchId == branch && u.EmployeeId == employee)
+            .Select(u => u.Id).ToListAsync(ct);
+        foreach (var user in users) Revoke(user);
+    }
     public void Revoke(Guid userId)
     {
         foreach (var entry in _connections.Where(entry => entry.Value.UserId == userId))

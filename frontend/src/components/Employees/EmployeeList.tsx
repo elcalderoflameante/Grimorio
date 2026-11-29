@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { App as AntApp, Table, Button, Space, Popconfirm, Drawer, Switch } from 'antd';
+import { App as AntApp, Table, Button, Space, Popconfirm, Drawer, Switch, Tag } from 'antd';
 import { PlusOutlined, DeleteOutlined, TeamOutlined, CalendarOutlined, EyeOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { employeeApi } from '../../services/api';
@@ -79,7 +79,9 @@ export default function EmployeeList({ onViewEmployee, onCreateEmployee }: Emplo
     },
     {
       title: 'Usuario vinculado', dataIndex: 'userEmail', key: 'userEmail',
-      render: (email?: string | null) => email || 'Sin usuario',
+      render: (email: string | null | undefined, employee) => email ? <Space orientation="vertical" size={2}>
+        <span>{email}</span><Tag color={employee.userIsActive ? 'success' : 'default'}>{employee.userIsActive ? 'Acceso activo' : 'Acceso inactivo'}</Tag>
+      </Space> : 'Sin usuario',
     },
     {
       title: 'Activo',
@@ -123,6 +125,7 @@ export default function EmployeeList({ onViewEmployee, onCreateEmployee }: Emplo
           {hasPermission('RRHH.Employees.Delete') && (
             <Popconfirm
               title="¿Eliminar empleado?"
+              description="El usuario vinculado tambien se inactivara. Se conserva el historial."
               onConfirm={() => handleDelete(record.id)}
               okText="Sí"
               cancelText="No"

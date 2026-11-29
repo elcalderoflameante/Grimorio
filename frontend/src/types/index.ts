@@ -112,6 +112,7 @@ export const PayrollAdjustmentCategory = {
 export type PayrollAdjustmentCategoryValue = (typeof PayrollAdjustmentCategory)[keyof typeof PayrollAdjustmentCategory];
 
 export interface EmployeeDto {
+  userRoles?: string[];
   userId?: string | null;
   userEmail?: string | null;
   userIsActive?: boolean | null;
@@ -146,6 +147,7 @@ export interface EmployeeDto {
 }
 
 export interface CreateEmployeeDto {
+  access?: EmployeeAccessDto;
   firstName: string;
   lastName: string;
   email: string;
@@ -173,6 +175,7 @@ export interface CreateEmployeeDto {
 }
 
 export interface UpdateEmployeeDto {
+  access?: EmployeeAccessDto;
   firstName: string;
   lastName: string;
   email: string;
@@ -198,6 +201,19 @@ export interface UpdateEmployeeDto {
   emergencyContactPerson: string;
   emergencyContactRelationship: string;
   emergencyContactPhone: string;
+}
+
+export interface EmployeeAccessDto {
+  action: 'Create' | 'Link' | 'Reactivate' | 'Deactivate';
+  userId?: string;
+  email?: string;
+  temporaryPassword?: string;
+  roleIds?: string[];
+}
+
+export interface EmployeeAccessOptionsDto {
+  roles: { roleId: string; roleName: string }[];
+  users: UserDto[];
 }
 
 export interface PayrollConfigurationDto {

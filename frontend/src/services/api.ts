@@ -292,6 +292,7 @@ export const permissionApi = {
 
 // ======== EMPLOYEES ========
 export const employeeApi = {
+  getAccessOptions: () => apiClient.get<import('../types').EmployeeAccessOptionsDto>('/employees/access-options'),
   getAll: (pageNumber = 1, pageSize = 10, onlyActive = true): Promise<AxiosResponse<EmployeeDto[]>> =>
     apiClient.get<EmployeeDto[]>('/employees', { params: { pageNumber, pageSize, onlyActive } }),
   getById: (id: string): Promise<AxiosResponse<EmployeeDto>> =>

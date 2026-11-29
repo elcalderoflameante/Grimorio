@@ -17,6 +17,8 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.UserId, opt => opt.MapFrom(e => e.UserAccount == null ? (Guid?)null : e.UserAccount.Id))
             .ForMember(dest => dest.UserEmail, opt => opt.MapFrom(e => e.UserAccount == null ? null : e.UserAccount.Email))
             .ForMember(dest => dest.UserIsActive, opt => opt.MapFrom(e => e.UserAccount == null ? (bool?)null : e.UserAccount.IsActive))
+            .ForMember(dest => dest.UserRoles, opt => opt.MapFrom(e => e.UserAccount == null ? new List<string>() :
+                e.UserAccount.UserRoles.Where(ur => !ur.IsDeleted && ur.Role != null && !ur.Role.IsDeleted).Select(ur => ur.Role!.Name).ToList()))
               // Removed explicit mapping for BranchId since property names now match
             .ForMember(dest => dest.PositionName, opt => opt.Ignore()); // Se asigna manualmente en handlers
 

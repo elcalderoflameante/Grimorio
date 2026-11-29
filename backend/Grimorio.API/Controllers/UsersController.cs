@@ -111,6 +111,8 @@ public class UsersController : ControllerBase
         try
         {
             var result = await _mediator.Send(new UpdateUserCommand { UserId = id, BranchId = branchId, Dto = dto });
+            if (!dto.IsActive || dto.EmployeeLinkProvided)
+                HttpContext.RequestServices.GetRequiredService<UserSessionRegistry>().Revoke(id);
             return Ok(result);
         }
         catch (InvalidOperationException ex)
@@ -132,7 +134,10 @@ public class UsersController : ControllerBase
     {
         try
         {
-            await _mediator.Send(new DeleteUserCommand { UserId = id });
+            if (!Guid.TryParse(User.FindFirst("BranchId")?.Value, out var branch)) return Unauthorized();
+            await _mediator.Send(new DeleteUserCommand { UserId = id, BranchId = branch,
+                ActorId = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var actor) ? actor : Guid.Empty });
+            HttpContext.RequestServices.GetRequiredService<UserSessionRegistry>().Revoke(id);
             return Ok(new { message = "Usuario eliminado correctamente." });
         }
         catch (InvalidOperationException ex)

@@ -6,22 +6,28 @@ using Grimorio.Application.Features.Employees.Commands;
 using Grimorio.Infrastructure.Persistence;
 using Grimorio.Domain.Entities.Organization;
 using Grimorio.Infrastructure.Features.Users;
+using Grimorio.Infrastructure.Security;
+using Grimorio.Infrastructure.Features.Employees;
 
 namespace Grimorio.Infrastructure.Features.Employees.Commands;
 
 public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeCommand, EmployeeDto>
 {
+    private readonly IPasswordHashingService _hashing;
     private readonly GrimorioDbContext _dbContext;
     private readonly IMapper _mapper;
 
-    public CreateEmployeeCommandHandler(GrimorioDbContext dbContext, IMapper mapper)
+    public CreateEmployeeCommandHandler(GrimorioDbContext dbContext, IMapper mapper, IPasswordHashingService hashing)
     {
         _dbContext = dbContext;
         _mapper = mapper;
+        _hashing = hashing;
     }
 
     public async Task<EmployeeDto> Handle(CreateEmployeeCommand request, CancellationToken cancellationToken)
     {
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await EmployeeUserAccess.LockAsync(_dbContext, request.BranchId, cancellationToken);
         // Validar que la posición existe y pertenece a la rama
         var position = await _dbContext.Positions
             .FirstOrDefaultAsync(p => p.Id == request.PositionId && p.BranchIdParent == request.BranchId, cancellationToken);
@@ -69,6 +75,10 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
         await _dbContext.Employees.AddAsync(employee, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
 
+        await EmployeeUserAccess.ApplyAsync(_dbContext, employee, request.Access, _hashing, Guid.Empty, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
         // Recargar para obtener la posición
         employee = await _dbContext.Employees
             .Include(e => e.Position)
@@ -82,18 +92,21 @@ public class CreateEmployeeCommandHandler : IRequestHandler<CreateEmployeeComman
 
 public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeCommand, EmployeeDto>
 {
+    private readonly IPasswordHashingService _hashing;
     private readonly GrimorioDbContext _dbContext;
     private readonly IMapper _mapper;
 
-    public UpdateEmployeeCommandHandler(GrimorioDbContext dbContext, IMapper mapper)
+    public UpdateEmployeeCommandHandler(GrimorioDbContext dbContext, IMapper mapper, IPasswordHashingService hashing)
     {
         _dbContext = dbContext;
         _mapper = mapper;
+        _hashing = hashing;
     }
 
     public async Task<EmployeeDto> Handle(UpdateEmployeeCommand request, CancellationToken cancellationToken)
     {
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await EmployeeUserAccess.LockAsync(_dbContext, request.BranchId, cancellationToken);
         await UserEmployeeLink.LockEmployeeAsync(_dbContext, request.BranchId, request.EmployeeId, cancellationToken);
         var employee = await _dbContext.Employees
             .Include(e => e.UserAccount)
@@ -101,6 +114,16 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
 
         if (employee == null)
             throw new InvalidOperationException("Empleado no encontrado.");
+
+        if (request.TerminationDate.HasValue)
+        {
+            var zone = await _dbContext.Branches.Where(b => b.Id == request.BranchId).Select(b => b.TimeZoneId).SingleAsync(cancellationToken);
+            var today = Grimorio.Infrastructure.Services.BranchTimeZone.DateFromUtc(DateTime.UtcNow, zone);
+            if (DateOnly.FromDateTime(request.TerminationDate.Value) > today)
+                throw new InvalidOperationException("La salida se registra al hacerse efectiva; no puede tener una fecha futura.");
+            if (request.TerminationDate.Value.Date < employee.HireDate.Date)
+                throw new InvalidOperationException("La fecha de salida no puede ser anterior al ingreso.");
+        }
 
         // Validar posición
         var position = await _dbContext.Positions
@@ -117,9 +140,10 @@ public class UpdateEmployeeCommandHandler : IRequestHandler<UpdateEmployeeComman
         employee.PositionId = request.PositionId;
         employee.FreeDaysPerMonth = request.FreeDaysPerMonth;
         employee.TerminationDate = request.TerminationDate;
-        employee.IsActive = request.IsActive;
+        employee.IsActive = request.IsActive && !request.TerminationDate.HasValue;
         if (!employee.IsActive && employee.UserAccount != null)
-            employee.UserAccount.IsActive = false;
+            await EmployeeUserAccess.DisableAsync(_dbContext, employee.UserAccount, request.ActorId, cancellationToken);
+        await EmployeeUserAccess.ApplyAsync(_dbContext, employee, request.Access, _hashing, request.ActorId, cancellationToken);
         employee.ContractType = request.ContractType;
         employee.WeeklyMinHours = request.WeeklyMinHours;
         employee.WeeklyMaxHours = request.WeeklyMaxHours;
@@ -163,6 +187,7 @@ public class DeleteEmployeeCommandHandler : IRequestHandler<DeleteEmployeeComman
     public async Task<bool> Handle(DeleteEmployeeCommand request, CancellationToken cancellationToken)
     {
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await EmployeeUserAccess.LockAsync(_dbContext, request.BranchId, cancellationToken);
         await UserEmployeeLink.LockEmployeeAsync(_dbContext, request.BranchId, request.EmployeeId, cancellationToken);
         var employee = await _dbContext.Employees
             .Include(e => e.UserAccount)
@@ -173,7 +198,8 @@ public class DeleteEmployeeCommandHandler : IRequestHandler<DeleteEmployeeComman
 
         employee.IsDeleted = true;
         employee.IsActive = false;
-        if (employee.UserAccount != null) employee.UserAccount.IsActive = false;
+        if (employee.UserAccount != null)
+            await EmployeeUserAccess.DisableAsync(_dbContext, employee.UserAccount, request.ActorId, cancellationToken);
 
         _dbContext.Employees.Update(employee);
         await _dbContext.SaveChangesAsync(cancellationToken);

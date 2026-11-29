@@ -10,6 +10,7 @@ public class EmployeeDto
     public Guid? UserId { get; set; }
     public string? UserEmail { get; set; }
     public bool? UserIsActive { get; set; }
+    public List<string> UserRoles { get; set; } = [];
     public Guid Id { get; set; }
     public Guid BranchId { get; set; }
     public string FirstName { get; set; } = string.Empty;
@@ -50,6 +51,7 @@ public class EmployeeDto
 /// </summary>
 public class CreateEmployeeDto
 {
+    public EmployeeAccessDto? Access { get; set; }
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
@@ -85,6 +87,7 @@ public class CreateEmployeeDto
 /// </summary>
 public class UpdateEmployeeDto
 {
+    public EmployeeAccessDto? Access { get; set; }
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
@@ -115,3 +118,14 @@ public class UpdateEmployeeDto
     public string EmergencyContactRelationship { get; set; } = string.Empty;
     public string EmergencyContactPhone { get; set; } = string.Empty;
 }
+
+public class EmployeeAccessDto
+{
+    public string Action { get; set; } = string.Empty;
+    public Guid? UserId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string TemporaryPassword { get; set; } = string.Empty;
+    public List<Guid> RoleIds { get; set; } = [];
+}
+
+public record EmployeeAccessOptionsDto(List<UserRoleDto> Roles, List<UserDto> Users);

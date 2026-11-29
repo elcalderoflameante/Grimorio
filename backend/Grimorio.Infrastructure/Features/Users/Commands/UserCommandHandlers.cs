@@ -7,6 +7,7 @@ using Grimorio.Infrastructure.Persistence;
 using Grimorio.Infrastructure.Security;
 using Grimorio.Infrastructure.Features.Users;
 using Npgsql;
+using Grimorio.Infrastructure.Features.Employees;
 
 namespace Grimorio.Infrastructure.Features.Users.Commands;
 
@@ -24,8 +25,11 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
     public async Task<UserDto> Handle(CreateUserCommand request, CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await EmployeeUserAccess.LockAsync(_context, request.BranchId, cancellationToken);
+        var email = request.Dto.Email.Trim().ToLowerInvariant();
+        await _context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({$"user-email:{email}"}))", cancellationToken);
         var existingUser = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email == request.Dto.Email && !u.IsDeleted, cancellationToken);
+            .IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email.ToLower() == email, cancellationToken);
 
         if (existingUser != null)
             throw new InvalidOperationException("Ya existe un usuario con ese email.");
@@ -33,7 +37,7 @@ public class CreateUserCommandHandler : IRequestHandler<CreateUserCommand, UserD
         var user = new User
         {
             Id = Guid.NewGuid(),
-            Email = request.Dto.Email,
+            Email = email,
             PasswordHash = _passwordHashingService.HashPassword(request.Dto.Password),
             FirstName = request.Dto.FirstName,
             LastName = request.Dto.LastName,
@@ -79,6 +83,7 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
     public async Task<UserDto> Handle(UpdateUserCommand request, CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await EmployeeUserAccess.LockAsync(_context, request.BranchId, cancellationToken);
         var user = await _context.Users
             .Include(u => u.UserRoles)
                 .ThenInclude(ur => ur.Role)
@@ -88,11 +93,16 @@ public class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand, UserD
             throw new InvalidOperationException("Usuario no encontrado.");
 
         var employeeId = request.Dto.EmployeeLinkProvided ? request.Dto.EmployeeId : user.EmployeeId;
+        var relinking = employeeId != user.EmployeeId;
         user.Employee = await UserEmployeeLink.ValidateAsync(_context, user.BranchId, user.Id,
             employeeId, user.EmployeeId, request.Dto.IsActive, cancellationToken);
         user.EmployeeId = employeeId;
         user.FirstName = request.Dto.FirstName;
         user.LastName = request.Dto.LastName;
+        if (!request.Dto.IsActive && user.IsActive)
+            await EmployeeUserAccess.DisableAsync(_context, user, Guid.Empty, cancellationToken);
+        else if (request.Dto.IsActive != user.IsActive || relinking)
+            await EmployeeUserAccess.RevokeAsync(_context, user, cancellationToken);
         user.IsActive = request.Dto.IsActive;
         user.UpdatedAt = DateTime.UtcNow;
         user.UpdatedBy = Guid.Empty;
@@ -131,17 +141,25 @@ public class DeleteUserCommandHandler : IRequestHandler<DeleteUserCommand, bool>
 
     public async Task<bool> Handle(DeleteUserCommand request, CancellationToken cancellationToken)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var branch = await _context.Users.Where(u => u.Id == request.UserId && !u.IsDeleted)
+            .Select(u => u.BranchId).SingleOrDefaultAsync(cancellationToken);
+        if (request.BranchId != Guid.Empty && request.BranchId != branch)
+            throw new InvalidOperationException("Usuario no encontrado en esta sucursal.");
+        await EmployeeUserAccess.LockAsync(_context, branch, cancellationToken);
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Id == request.UserId && !u.IsDeleted, cancellationToken);
 
         if (user == null)
             throw new InvalidOperationException("Usuario no encontrado.");
 
+        await EmployeeUserAccess.DisableAsync(_context, user, request.ActorId, cancellationToken);
         user.IsDeleted = true;
         user.DeletedAt = DateTime.UtcNow;
         user.DeletedBy = Guid.Empty;
 
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return true;
     }
 }
