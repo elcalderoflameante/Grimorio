@@ -6,12 +6,19 @@ conectividad ni que otra persona escuche físicamente.
 
 ## Hablar y escuchar
 
-1. Activa la conexión desde una pantalla visible y autoriza audio o micrófono
-   cuando corresponda. En web usa HTTPS o un contexto local seguro compatible.
+1. En web, el canal intenta conectarse para escuchar al iniciar sesión, sin abrir
+   el micrófono. Si el navegador bloquea el audio, haz clic en el ERP o usa
+   **Activar audio**. En las apps, activa la conexión desde su control.
+   Usa HTTPS o un contexto local seguro compatible y autoriza el micrófono
+   cuando vayas a hablar.
 2. Comprueba el estado del canal y quién está conectado.
 3. Mantén presionado para hablar cuando el canal esté disponible; suelta al
    terminar. Solo una persona transmite por sucursal a la vez.
 4. Si está ocupado, espera el turno. No mantengas la pulsación indefinidamente.
+
+En web puedes salir del canal manualmente; no se vuelve a conectar por un clic
+posterior. Al iniciar otra sesión, recargar o cambiar de sucursal se inicializa
+de nuevo. Al cerrar sesión o perder permisos se desconecta.
 
 Las estaciones de cocina y barra reciben el audio, pero no transmiten por este
 control. Los anuncios de pedidos y el canal son distintos: verifica siempre las

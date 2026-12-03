@@ -20,6 +20,7 @@ export class TableRequestAudio {
   private context: AudioContext | null = null;
   private enabled = false;
   private disposed = false;
+  private generation = 0;
   private queue: string[] = [];
   private current: SpeechSynthesisUtterance | null = null;
   private tones = new Set<OscillatorNode>();
@@ -38,19 +39,24 @@ export class TableRequestAudio {
     });
   }
 
-  async enable() {
+  async enable(options: { test?: boolean } = {}) {
     if (this.disposed || !window.AudioContext) throw new Error('El navegador no admite audio de avisos.');
+    const generation = ++this.generation;
     this.context ??= new window.AudioContext();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([this.context.resume(), new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('No se pudo activar el parlante. Intenta nuevamente.')), 3000);
       })]);
-      if (this.disposed) return;
+      if (this.disposed || generation !== this.generation) return false;
       if (this.context.state !== 'running') throw new Error('El audio sigue bloqueado. Activa los avisos nuevamente.');
       this.enabled = true;
-      this.test();
-    } catch (error) { this.disable(); throw error; }
+      if (options.test !== false) this.test();
+      return true;
+    } catch (error) {
+      if (this.disposed || generation !== this.generation) return false;
+      this.disable(); throw error;
+    }
     finally { clearTimeout(timer); }
   }
 
@@ -70,6 +76,7 @@ export class TableRequestAudio {
   }
 
   disable() {
+    ++this.generation;
     this.enabled = false; this.clearSpeech();
     this.pendingChime = false; clearTimeout(this.resumeTimer); this.resumeTimer = undefined;
     this.stopTones();

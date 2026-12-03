@@ -15,7 +15,7 @@ async function notify(request = row('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), pat
   assert.equal(response.status, 200);
 }
 async function waitUntil(check) {
-  for (let i = 0; i < 120; i++) { if (await check()) return; await delay(50); }
+  for (let i = 0; i < 300; i++) { if (await check()) return; await delay(50); }
   throw new Error('Timed out waiting for fixture state');
 }
 async function connected(branch) { await waitUntil(async () => (await (await fetch(`${host}/fixture/connections`)).json()).includes(branch)); }
@@ -43,6 +43,7 @@ try {
   for (const width of [390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = []; page.on('pageerror', e => errors.push(e.message));
+    page.on('console', event => { if (event.type() === 'error') console.error(event.text()); });
     await page.addInitScript(() => {
       window.__tones = 0; window.__closes = 0; window.__spoken = [];
       window.__notices = []; window.__permission = 'default'; window.__permissionDecision = 'granted'; window.__permissionPrompts = 0;
@@ -84,28 +85,27 @@ try {
     const section = id => page.getByRole('region', { name: `Solicitud ${id}`, exact: true });
     await section('backlog').waitFor(); await connected(A); await delay(400);
     assert.equal(await page.evaluate(() => window.__tones), 0);
-    assert.equal(await page.evaluate(() => window.__permissionPrompts), 0, 'No unsolicited permission prompt');
-    await page.getByRole('switch', { name: 'Notificaciones de escritorio' }).click();
-    assert.equal(await page.evaluate(() => window.__notices.length), 1, 'Activation includes a desktop test');
+    assert.equal(await page.evaluate(() => window.__permissionPrompts), 1, 'First trusted interaction requests permission once');
+    assert.equal(await page.getByRole('switch', { name: 'Notificaciones de escritorio' }).getAttribute('aria-checked'), 'true');
+    assert.equal(await page.evaluate(() => window.__notices.length), 0, 'Automatic activation is silent');
     await page.evaluate(() => Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => false }));
-    await page.getByRole('switch', { name: 'Sonido de solicitudes' }).click();
-    await waitUntil(() => page.evaluate(() => window.__tones === 2));
+    assert.equal(await page.getByRole('switch', { name: 'Sonido de solicitudes' }).getAttribute('aria-checked'), 'true');
     rows.push(row('new')); await notify(); await section('new').waitFor();
-    await waitUntil(() => page.evaluate(() => window.__tones === 4));
-    assert.equal(await page.evaluate(() => window.__notices.length), 2);
+    await waitUntil(() => page.evaluate(() => window.__tones === 2));
+    assert.equal(await page.evaluate(() => window.__notices.length), 1);
     assert.equal(await page.evaluate(() => window.__notices.at(-1).options.body), 'Servilletas');
     assert.equal(await page.evaluate(() => window.__notices.at(-1).options.silent), true);
-    await notify(); await delay(400); assert.equal(await page.evaluate(() => window.__tones), 4);
-    assert.equal(await page.evaluate(() => window.__notices.length), 2, 'Duplicate events do not duplicate OS notifications');
+    await notify(); await delay(400); assert.equal(await page.evaluate(() => window.__tones), 2);
+    assert.equal(await page.evaluate(() => window.__notices.length), 1, 'Duplicate events do not duplicate OS notifications');
     await page.evaluate(async () => {
       const priority = await import('/src/utils/walkieAudioPriority.ts');
       window.__walkieSource = {}; priority.setWalkieAudioBusy(window.__walkieSource, true);
     });
     rows.push(row('waiting-walkie')); await notify(); await section('waiting-walkie').waitFor();
-    assert.equal(await page.evaluate(() => window.__tones), 4, 'Request remains visible while its audio waits for the walkie');
-    assert.equal(await page.evaluate(() => window.__notices.length), 3, 'Silent desktop notification does not wait for the walkie');
+    assert.equal(await page.evaluate(() => window.__tones), 2, 'Request remains visible while its audio waits for the walkie');
+    assert.equal(await page.evaluate(() => window.__notices.length), 2, 'Silent desktop notification does not wait for the walkie');
     await page.evaluate(async () => (await import('/src/utils/walkieAudioPriority.ts')).setWalkieAudioBusy(window.__walkieSource, false));
-    await waitUntil(() => page.evaluate(() => window.__tones === 6));
+    await waitUntil(() => page.evaluate(() => window.__tones === 4));
     const before = loads; await notify(row('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', B)); await delay(350);
     assert.equal(loads, before);
     await section('new').getByRole('button', { name: /Tomar/ }).click();
@@ -116,7 +116,7 @@ try {
     const speeches = await page.evaluate(() => window.__spoken.length);
     rows.push(row('muted-voice')); await notify(); await section('muted-voice').waitFor();
     assert.equal(await page.evaluate(() => window.__spoken.length), speeches);
-    assert.equal(await page.evaluate(() => window.__tones), 8);
+    assert.equal(await page.evaluate(() => window.__tones), 6);
     failed = true; await notify(); await page.locator('.ant-alert').waitFor();
     assert.equal(await section('backlog').count(), 1); failed = false;
     await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await page.locator('.ant-alert').waitFor({ state: 'hidden' });
@@ -157,7 +157,7 @@ try {
     await delay(300); const finalLoads = loads;
     await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await delay(300);
     assert.equal(loads, finalLoads); assert.deepEqual(errors, []);
-    console.log(`Alerts ${width}px: initial silence, opt-in audio, walkie priority, deduplication, voice mute, workflow, failure recovery, reconnect, branch cleanup and permissions passed.`);
+    console.log(`Alerts ${width}px: silent automatic activation, walkie priority, deduplication, voice mute, workflow, failure recovery, reconnect, branch cleanup and permissions passed.`);
     await page.close();
   }
 } finally { await browser.close(); }

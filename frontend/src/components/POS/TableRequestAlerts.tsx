@@ -27,6 +27,7 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
   const [requests, setRequests] = useState<TableServiceRequestDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [audioError, setAudioError] = useState('');
   const [connected, setConnected] = useState(false);
   const [sound, setSound] = useState(false);
   const [voice, setVoice] = useState(true);
@@ -39,19 +40,73 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
   const reload = useRef<() => void>(() => {});
   const audio = useRef<TableRequestAudio | null>(null);
   const desktop = useRef<TableRequestDesktop | null>(null);
+  const wanted = useRef({ sound: true, desktop: true });
+  const soundReady = useRef(false);
+  const desktopReady = useRef(false);
+  const activation = useRef<{
+    sound: (test: boolean, gesture?: boolean) => Promise<void>;
+    desktop: (prompt: boolean, test: boolean) => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     let active = true, inFlight = false, pending = false, initialized = false;
     let eventTimer: ReturnType<typeof setTimeout> | undefined;
     const seen = new Set<string>();
     const player = new TableRequestAudio(() => {
-      if (active) { setSound(false); setError('El navegador detuvo el audio. Activa el sonido nuevamente.'); }
+      if (active) { soundReady.current = false; setSound(false); setAudioError('El navegador detuvo el audio. Haz clic en el ERP para reactivarlo.'); }
     });
     audio.current = player;
     const desktopAlerts = new TableRequestDesktop(() => {
       if (active) { setOpen(true); reload.current(); }
-    }, reason => { if (active) { setDesktopEnabled(false); setDesktopError(reason); } });
+    }, reason => { if (active) { desktopReady.current = false; setDesktopEnabled(false); setDesktopError(reason); } });
     desktop.current = desktopAlerts;
+    let soundAttempt = 0, soundPending = false, desktopPending = false, permissionRequested = false;
+    const enableSound = async (test: boolean, gesture = false) => {
+      if (!active || !wanted.current.sound || soundReady.current || (soundPending && !gesture)) return;
+      const attempt = ++soundAttempt;
+      soundPending = true; setEnabling(true);
+      try {
+        const enabled = await player.enable({ test });
+        if (!active || attempt !== soundAttempt) return;
+        if (!wanted.current.sound) { player.disable(); return; }
+        soundReady.current = enabled;
+        setSound(enabled); if (enabled) setAudioError('');
+      } catch (e) {
+        if (active && attempt === soundAttempt && wanted.current.sound) {
+          soundReady.current = false; setSound(false); setAudioError(formatError(e));
+        }
+      } finally { if (active && attempt === soundAttempt) { soundPending = false; setEnabling(false); } }
+    };
+    const enableDesktop = async (prompt: boolean, test: boolean) => {
+      if (!active || !wanted.current.desktop || desktopReady.current || desktopPending || !supportsTableRequestDesktop()) return;
+      desktopPending = true; setDesktopEnabling(true);
+      try {
+        const enabled = await desktopAlerts.enable({ requestPermission: prompt, test });
+        if (!active) return;
+        if (!wanted.current.desktop) { desktopAlerts.disable(); return; }
+        desktopReady.current = enabled;
+        setDesktopEnabled(enabled); if (enabled) setDesktopError('');
+      } catch (e) { if (active && wanted.current.desktop) { setDesktopEnabled(false); setDesktopError(formatError(e)); } }
+      finally { if (active) { desktopPending = false; setDesktopEnabling(false); } }
+    };
+    activation.current = { sound: enableSound, desktop: enableDesktop };
+    // Browser permission prompts and autoplay retries must run inside a real gesture.
+    const interact = (event: Event) => {
+      if (!event.isTrusted || (event instanceof KeyboardEvent && (event.repeat || !['Enter', ' '].includes(event.key)))) return;
+      if (event.target instanceof Element && event.target.closest('[role="switch"]')) return;
+      void enableSound(false, true);
+      if (supportsTableRequestDesktop()) {
+        const permission = window.Notification.permission;
+        if (permission === 'granted') void enableDesktop(false, false);
+        else if (permission === 'default' && !permissionRequested && wanted.current.desktop) {
+          permissionRequested = true; void enableDesktop(true, false);
+        }
+      }
+    };
+    window.addEventListener('pointerdown', interact, true);
+    window.addEventListener('keydown', interact, true);
+    void enableSound(false);
+    void enableDesktop(false, false);
     const load = async () => {
       if (!active) return;
       if (inFlight) { pending = true; return; }
@@ -97,6 +152,8 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
     document.addEventListener('visibilitychange', resume);
     return () => {
       active = false; reload.current = () => {}; audio.current = null; player.dispose(); unsubscribe();
+      activation.current = null; soundReady.current = false; desktopReady.current = false;
+      window.removeEventListener('pointerdown', interact, true); window.removeEventListener('keydown', interact, true);
       desktop.current = null; desktopAlerts.dispose();
       notification.destroy('table-requests-new');
       clearInterval(backup); clearInterval(clock); clearTimeout(eventTimer);
@@ -106,12 +163,9 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
   }, [branchId, token, notification]);
 
   const toggleSound = async (enabled: boolean) => {
-    if (!enabled) { audio.current?.disable(); setSound(false); return; }
-    const player = audio.current; if (!player) return;
-    setEnabling(true);
-    try { await player.enable(); if (audio.current === player) { setSound(true); setError(''); } }
-    catch (e) { if (audio.current === player) { setSound(false); setError(formatError(e)); } }
-    finally { if (audio.current === player) setEnabling(false); }
+    wanted.current.sound = enabled;
+    if (!enabled) { audio.current?.disable(); soundReady.current = false; setSound(false); setAudioError(''); return; }
+    await activation.current?.sound(true, true);
   };
   const act = async (id: string, status?: TableServiceRequestStatus) => {
     setBusy(id);
@@ -122,14 +176,9 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
     finally { setBusy(null); reload.current(); }
   };
   const toggleDesktop = async (enabled: boolean) => {
-    const alerts = desktop.current; if (!alerts) return;
-    if (!enabled) { alerts.disable(); setDesktopEnabled(false); setDesktopError(''); return; }
-    setDesktopEnabling(true); setDesktopError('');
-    try {
-      const activated = await alerts.enable();
-      if (desktop.current === alerts) setDesktopEnabled(activated);
-    } catch (e) { if (desktop.current === alerts) { setDesktopEnabled(false); setDesktopError(formatError(e)); } }
-    finally { if (desktop.current === alerts) setDesktopEnabling(false); }
+    wanted.current.desktop = enabled;
+    if (!enabled) { desktop.current?.disable(); desktopReady.current = false; setDesktopEnabled(false); setDesktopError(''); return; }
+    setDesktopError(''); await activation.current?.desktop(true, true);
   };
 
   return <>
@@ -152,6 +201,7 @@ function ActiveAlerts({ branchId, token, canUpdate }: { branchId: string; token:
         {!connected && <Tag color="warning">Sin conexion en tiempo real</Tag>}
       </Space>
       {error && <Alert type="warning" showIcon title={error} style={{ marginBottom: 16 }} />}
+      {audioError && <Alert type="warning" showIcon title={audioError} style={{ marginBottom: 16 }} />}
       {!supportsTableRequestDesktop() && <Alert type="info" showIcon title="Notificaciones de escritorio no disponibles en este navegador o conexion. Usa HTTPS o localhost." style={{ marginBottom: 16 }} />}
       {desktopError && <Alert type="warning" showIcon title={desktopError} style={{ marginBottom: 16 }} />}
       {!requests.length && !loading && !error && <Empty description="Sin solicitudes pendientes" />}

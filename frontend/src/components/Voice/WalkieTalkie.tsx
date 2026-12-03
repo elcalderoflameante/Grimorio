@@ -20,6 +20,8 @@ class VoiceConnection {
   private held = false;
   private acquiring = false;
   private starting = false;
+  private enablingAudio?: Room;
+  private playbackBlocked = false;
   private stopping = false;
   private cleanup: Promise<void> = Promise.resolve();
   private generation = 0;
@@ -61,6 +63,7 @@ class VoiceConnection {
     hub.onclose(() => { if (generation === this.generation) void this.recover(); });
     try {
       await hub.start();
+      if (generation !== this.generation) { await hub.stop(); return; }
       const session = await hub.invoke<Session>('Join');
       if (generation !== this.generation) { await hub.stop(); return; }
       this.identity = session.identity;
@@ -71,9 +74,13 @@ class VoiceConnection {
       const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.room = room;
       room.on(RoomEvent.TrackSubscribed, track => {
-        if (track.kind !== Track.Kind.Audio) return;
+        if (generation !== this.generation || track.kind !== Track.Kind.Audio) return;
         const element = track.attach(); this.audio.add(element); document.body.appendChild(element);
-        void element.play().catch(() => this.update({ status: 'Pulsa Activar audio para escuchar' }));
+        void element.play().catch(() => {
+          if (generation !== this.generation) return;
+          this.playbackBlocked = true;
+          this.update({ status: 'Pulsa Activar audio para escuchar' });
+        });
       });
       room.on(RoomEvent.TrackUnsubscribed, track => track.detach().forEach(element => { this.audio.delete(element); element.remove(); }));
       room.on(RoomEvent.Disconnected, () => { if (generation === this.generation) void this.recover(); });
@@ -88,8 +95,21 @@ class VoiceConnection {
     }
   }
   async enableAudio() {
-    try { await this.room?.startAudio(); this.update({ status: this.room?.canPlaybackAudio ? 'Escuchando · canal general' : 'Pulsa Activar audio para escuchar' }); }
-    catch { this.update({ status: 'No se pudo activar el audio' }); }
+    const room = this.room, generation = this.generation;
+    if (!room || !this.view.connected || this.enablingAudio === room || (room.canPlaybackAudio && !this.playbackBlocked)) return;
+    this.enablingAudio = room;
+    try {
+      await room.startAudio();
+      if (generation !== this.generation) return;
+      await Promise.all([...this.audio].map(element => element.play()));
+      if (generation === this.generation) {
+        this.playbackBlocked = !room.canPlaybackAudio;
+        this.update({ status: this.playbackBlocked ? 'Pulsa Activar audio para escuchar' : 'Escuchando · canal general' });
+      }
+    } catch {
+      if (generation === this.generation) { this.playbackBlocked = true; this.update({ status: 'No se pudo activar el audio' }); }
+    }
+    finally { if (this.enablingAudio === room) this.enablingAudio = undefined; }
   }
   async talk() {
     if (!this.view.enabled || !this.view.connected || this.acquiring || this.lease) return;
@@ -136,6 +156,7 @@ class VoiceConnection {
     const room = this.room, hub = this.hub; this.room = undefined; this.hub = undefined;
     await room?.disconnect().catch(() => {}); await hub?.stop().catch(() => {});
     this.audio.forEach(element => element.remove()); this.audio.clear();
+    this.playbackBlocked = false;
     this.update({ connected: false, count: 0, speaker: null });
   }
   private async recover() {
@@ -164,8 +185,18 @@ export default function WalkieTalkie() {
     const voice = new VoiceConnection(token, value => { if (!disposed) setView(value); }); connection.current = voice;
     const release = () => void voice.stopTalking();
     const visibility = () => { if (document.hidden) release(); };
+    const activateAudio = (event: Event) => {
+      if (event.isTrusted && voice.view.connected) void voice.enableAudio();
+    };
     window.addEventListener('blur', release); document.addEventListener('visibilitychange', visibility);
-    return () => { disposed = true; connection.current = null; window.removeEventListener('blur', release); document.removeEventListener('visibilitychange', visibility); void voice.stop(); };
+    window.addEventListener('pointerdown', activateAudio, true); window.addEventListener('keydown', activateAudio, true);
+    void voice.start();
+    return () => {
+      disposed = true; connection.current = null;
+      window.removeEventListener('blur', release); document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pointerdown', activateAudio, true); window.removeEventListener('keydown', activateAudio, true);
+      void voice.stop();
+    };
   }, [token, branchId, allowed]);
   if (!allowed) return null;
   return <Popover title="Walkie-talkie · sucursal" trigger="click" onOpenChange={open => { if (!open) void connection.current?.stopTalking(); }} content={

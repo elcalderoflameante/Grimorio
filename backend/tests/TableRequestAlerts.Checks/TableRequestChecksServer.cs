@@ -21,7 +21,10 @@ public static class TableRequestChecksServer
         builder.WebHost.UseUrls("http://127.0.0.1:5198");
         builder.Services.AddAuthentication("Fixture").AddScheme<AuthenticationSchemeOptions, FixtureAuth>("Fixture", _ => {});
         builder.Services.AddAuthorization();
-        builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins("http://127.0.0.1:5173", "http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+        builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(
+            "http://127.0.0.1:5173", "http://localhost:5173",
+            "http://127.0.0.1:5179", "http://localhost:5179")
+            .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
         builder.Services.AddSingleton<Connections>();
         builder.Services.AddSignalR(o => o.AddFilter<Connections>());
         var app = builder.Build(); app.UseCors(); app.UseAuthentication(); app.UseAuthorization();

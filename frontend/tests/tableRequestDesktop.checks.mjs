@@ -53,4 +53,15 @@ permission = 'default'; Notification.requestPermission = () => new Promise(resol
 const pending = create(), enabling = pending.enable(); pending.dispose();
 const beforeLatePermission = notices.length; resolvePrompt('granted');
 assert.equal(await enabling, false); assert.equal(notices.length, beforeLatePermission, 'Late permission resolution cannot notify after logout');
+permission = 'default'; const automatic = create(), beforeAutoPrompts = prompts, beforeAutoNotices = notices.length;
+assert.equal(await automatic.enable({ requestPermission: false, test: false }), false);
+assert.equal(prompts, beforeAutoPrompts, 'Automatic mount does not request browser permissions');
+permission = 'granted';
+assert.equal(await automatic.enable({ requestPermission: false, test: false }), true);
+assert.equal(notices.length, beforeAutoNotices, 'Granted permissions restore without a test notification');
+automatic.dispose();
+permission = 'default'; const mutedPending = create(), pendingEnable = mutedPending.enable({ test: false });
+mutedPending.disable(); resolvePrompt('granted');
+assert.equal(await pendingEnable, false, 'Turning notifications off cancels pending activation');
+mutedPending.dispose();
 console.log('Desktop checks passed: opt-in, focus/visibility, silent notifications, privacy, click, cleanup, denial, unsupported HTTP/platform, revocation and late permission.');

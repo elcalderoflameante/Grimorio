@@ -7,6 +7,7 @@ export const supportsTableRequestDesktop = () => window.isSecureContext && typeo
 export class TableRequestDesktop {
   private enabled = false;
   private disposed = false;
+  private generation = 0;
   private current: Notification | null = null;
   private ids: string[] = [];
   private onOpen: () => void;
@@ -16,17 +17,19 @@ export class TableRequestDesktop {
     this.onOpen = onOpen; this.onBlocked = onBlocked;
   }
 
-  async enable() {
+  async enable(options: { requestPermission?: boolean; test?: boolean } = {}) {
     if (this.disposed) return false;
+    const generation = ++this.generation;
     if (!supportsTableRequestDesktop()) throw new Error('Las notificaciones de escritorio requieren un navegador compatible y HTTPS o localhost.');
+    if (window.Notification.permission === 'default' && options.requestPermission === false) return false;
     const permission = window.Notification.permission === 'default'
       ? await window.Notification.requestPermission() : window.Notification.permission;
-    if (this.disposed) return false;
+    if (this.disposed || generation !== this.generation) return false;
     if (permission !== 'granted') throw new Error(permission === 'denied'
       ? 'Las notificaciones estan bloqueadas. Permitelas en la configuracion del sitio en el navegador.'
       : 'No se concedio permiso para las notificaciones de escritorio.');
     this.enabled = true;
-    this.test();
+    if (options.test !== false) this.test();
     return this.enabled;
   }
 
@@ -45,7 +48,7 @@ export class TableRequestDesktop {
     if (this.ids.some(id => !rows.some(row => row.id === id && row.status === 1))) this.close();
   }
 
-  disable() { this.enabled = false; this.close(); }
+  disable() { ++this.generation; this.enabled = false; this.close(); }
   dispose() { this.disposed = true; this.disable(); }
 
   private close() {

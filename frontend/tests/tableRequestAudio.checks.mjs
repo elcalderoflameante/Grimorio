@@ -92,4 +92,20 @@ priority.setWalkieAudioBusy(firstWalkie, false);
 await new Promise(resolve => setTimeout(resolve, 350));
 assert.equal(tones, beforeDisabled, 'Muting discards waiting notices');
 deferred.dispose();
+const silent = new TableRequestAudio();
+const beforeSilent = tones;
+assert.equal(await silent.enable({ test: false }), true);
+assert.equal(tones, beforeSilent, 'Automatic startup does not play an activation test');
+silent.announce([row]); assert.equal(tones, beforeSilent + 2);
+silent.dispose();
+let finishResume;
+window.AudioContext = class extends Audio {
+  resume() { return new Promise(resolve => { finishResume = () => { this.state = 'running'; resolve(); }; }); }
+};
+const cancelled = new TableRequestAudio();
+const enablingCancelled = cancelled.enable({ test: false });
+cancelled.disable(); finishResume();
+assert.equal(await enablingCancelled, false, 'Muting while autoplay is pending cannot re-enable alerts');
+const beforeCancelled = tones; cancelled.announce([row]); assert.equal(tones, beforeCancelled);
+cancelled.dispose();
 console.log('Table request audio checks passed: activation, voice, mute, bounded queue, walkie interruption, deferred playback, multiple priority owners and cleanup.');
