@@ -8,6 +8,7 @@ import '../providers/station_provider.dart';
 import '../widgets/order_card.dart';
 import '../widgets/completed_sidebar.dart';
 import '../widgets/display_size_scope.dart';
+import '../widgets/station_clock.dart';
 
 class KdsScreen extends StatefulWidget {
   const KdsScreen({super.key});
@@ -141,6 +142,7 @@ class _KdsScreenState extends State<KdsScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    const Expanded(child: StationClock()),
                     IconButton(
                       tooltip: provider.ttsEnabled
                           ? 'Silenciar voz'

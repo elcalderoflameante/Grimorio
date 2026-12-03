@@ -163,6 +163,11 @@ Las comprobaciones de datos, componentes y aislamiento de sucursal estan en
 
 ## Actualizaciones
 
+Grimorio KDS `1.0.22+23` incorpora un reloj `HH:mm` en la barra superior, antes
+del control de voz. Usa la hora local del dispositivo y se reajusta al volver a
+la app. Su actualizacion es independiente de las tarjetas de pedidos. No requiere
+cambios de backend ni migraciones.
+
 Grimorio KDS `1.0.21+22` identifica los pedidos completados como `A domicilio`
 o `Para llevar` junto al numero y conserva la mesa o el cliente cuando existen.
 El titulo permite varias lineas; el boton de detalle tiene un icono de 22 px y

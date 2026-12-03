@@ -1,8 +1,8 @@
 {
-  "versionCode": 22,
-  "versionName": "1.0.21",
+  "versionCode": 23,
+  "versionName": "1.0.22",
   "required": true,
   "apkUrl": "/downloads/grimorio-estaciones.apk",
-  "sha256": "e98b261e85e579763692f085f1980ca51124a0b398b3bcc87bed2e5b9bc9a814",
-  "message": "El historial identifica pedidos a domicilio y para llevar, con titulos completos y un boton de detalle mas grande."
+  "sha256": "9f11cd5fb8075c3e346331388093e93d2d310f6e4c62a0b7774fd4a6b1ba153a",
+  "message": "Reloj en la barra superior con la hora local del dispositivo en formato de 24 horas."
 }

@@ -8,6 +8,7 @@ import 'package:station_app/models/station_item.dart';
 import 'package:station_app/models/display_size_mode.dart';
 import 'package:station_app/providers/station_provider.dart';
 import 'package:station_app/screens/kds_screen.dart';
+import 'package:station_app/widgets/station_clock.dart';
 import 'package:station_app/services/api_service.dart';
 import 'package:station_app/services/auth_service.dart';
 import 'package:station_app/services/kitchen_hub_service.dart';
@@ -304,6 +305,7 @@ void main() {
       expect(scrollbars.every((bar) => bar.padding == EdgeInsets.zero), isTrue);
       await tester.pump(const Duration(minutes: 1));
       expect(find.text('v9.8.7 (654)'), findsOneWidget);
+      expect(find.byType(StationClock), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
