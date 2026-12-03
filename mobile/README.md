@@ -8,6 +8,9 @@ firma, publicación y verificaciones técnicas.
 
 Apps actuales: `waitstaff_app` (meseros), `station_app` (estaciones), `attendance_app` (asistencia) e `inventory_app` (conteos con PIN y revisión en ERP). Cada carpeta tiene su README.
 
+En desarrollo: [virtual_waiter_app](virtual_waiter_app/README.md), Brasa para tablets
+de mesa, separada de la web QR. No es todavía una app publicada para clientes.
+
 Permitir crecimiento por apps moviles sin mezclar codigo con backend o frontend web.
 
 ## Manuales operativos

@@ -24,7 +24,7 @@ pendientes ni se publican por figurar en este índice.
 | `marketing-fidelizacion.md` | Técnico / transición | Uso centralizado en `fidelizacion-programa`, con límites de canje y activación explícitos. Despliegue por confirmar. |
 | `whatsapp-afiliacion-produccion.md` | Técnico | Integración privada. No publicar. |
 | `whatsapp-afiliacion-pruebas.md` | Técnico | Pruebas privadas, no disponibilidad en producción. |
-| `virtual-waiter.md` | Prototipo | Brasa en desarrollo, no manual de funcionalidad publicada. |
+| `virtual-waiter.md` | Técnico | Migración a app Android de mesa; respaldo del prototipo web y límites de la primera fase. No publicado para clientes. |
 | `alexa-kitchen-skill.md` | Técnico | Integración privada, pendiente de revisión. |
 | `attendance-biometric-architecture.md` | Técnico | Biometría y privacidad. Mantener privado. |
 | `fixed-combo-options.md` | Técnico / transición | Uso centralizado en `menu-recetas`; conserva snapshots, migraciones y pruebas privadas. |

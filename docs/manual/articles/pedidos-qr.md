@@ -28,9 +28,9 @@ actualiza y verifica que no exista ya una solicitud antes de repetirla.
 
 ## Mesera virtual
 
-**Mesera virtual (solo desarrollo)** es una función de pruebas de la sucursal.
-No presupongas disponibilidad en producción. El micrófono depende de permisos
-del dispositivo y de un contexto seguro del navegador. Mantén una alternativa
-de atención humana y revisa el pedido antes de confirmarlo.
+Brasa ya no se integra en la pantalla web que abre el QR. La mesera virtual se
+desarrolla por separado en una app Android para tablets. La primera base de esa
+app es de desarrollo, con conversación por texto y voz y confirmación táctil
+para enviar borradores y solicitudes. No presupongas disponibilidad en producción.
 
 El QR de mesa no es el [QR de afiliación](/ayuda/fidelizacion-programa).

@@ -10,6 +10,8 @@ El formato se basa en Keep a Changelog y Versionado Semantico.
 
 - Inventario Android 1.0.3+4 adopta el diseño de Meseros: morado oscuro, dorado, logo del restaurante y fuentes Cinzel/Lato incluidas en la APK. Pantallas de PIN, áreas, conteos, cantidades y actualizaciones unificadas, con adaptación a pantallas estrechas y texto ampliado.
 
+- Brasa se separa de la web QR: app Flutter de mesa con identidad de fantasía, conversación por texto y voz Android, avatar Three.js local, propuestas con modificadores, revisión de pedidos y solicitudes mediante el flujo existente del ERP. Solo desarrollo; vinculación durable del dispositivo, recuperación tras reinicios y publicación VIP pendientes.
+
 ### Agregado
 
 - Primera base operativa de los grupos restantes del ERP: 21 guías adicionales (33 en total), portada central, ayuda contextual por pantalla, navegación con desplazamiento y controles de cobertura y permisos. Aceptación por responsables y dispositivos pendiente; producción sigue deshabilitada.

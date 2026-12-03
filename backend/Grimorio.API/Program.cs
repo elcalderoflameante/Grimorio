@@ -21,6 +21,7 @@ using FluentValidation;
 using FluentValidation.AspNetCore;
 using Grimorio.API.Hubs;
 using Grimorio.API.Services.Voice;
+using Grimorio.API.Services.VirtualWaiter;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -180,6 +181,10 @@ builder.Services.AddSingleton<IAuthorizationHandler, Grimorio.API.Authorization.
 
 // === Authorization policies ===
 builder.Services.AddRateLimiter(options => {
+    options.AddPolicy("kiosk-waiter", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions {
+            PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
+        }));
     options.AddPolicy("inventory-pin", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions {
             PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
@@ -252,6 +257,10 @@ builder.Services.AddSingleton<UserSessionRegistry>();
 builder.Services.AddSignalR(options => options.AddFilter<UserSessionHubFilter>());
 builder.Services.Configure<VoiceOptions>(builder.Configuration.GetSection("Voice"));
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.Configure<VirtualWaiterOptions>(builder.Configuration.GetSection("VirtualWaiter"));
+builder.Services.AddHttpClient("VirtualWaiter", client => client.Timeout = Timeout.InfiniteTimeSpan);
+builder.Services.AddSingleton<IVirtualWaiterProvider, OpenAiVirtualWaiterProvider>();
+builder.Services.AddSingleton<VirtualWaiterConversation>();
 builder.Services.AddSingleton<IVoiceMediaClient, LiveKitVoiceClient>();
 builder.Services.AddSingleton<VoiceChannelService>();
 builder.Services.AddHostedService<VoiceLeaseWorker>();

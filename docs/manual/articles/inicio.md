@@ -96,7 +96,7 @@ Cada guía indica su alcance de revisión y sus límites.
 
 Instalación Android, cámara, audio, integraciones externas y procedimientos de
 cada equipo deben aceptarse con sus responsables antes de distribuirlos.
-Brasa sigue siendo desarrollo; el flujo de canje de premios y el asistente de
+Brasa se desarrolla en una app Android separada, no en la web QR; el flujo de canje de premios y el asistente de
 IVA temporal no se presentan como funcionalidades terminadas.
 
 La documentación técnica, accesos de servidor, secretos e historial de diseño
