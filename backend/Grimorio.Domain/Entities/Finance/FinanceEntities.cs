@@ -35,6 +35,7 @@ public enum ExpenseStatus
 
 public class Expense : BaseEntity
 {
+    public Guid? DeliveryOrderId { get; set; }
     public DateTime ExpenseDate { get; set; }
     public Guid CostCenterId { get; set; }
     public Guid ExpenseCategoryId { get; set; }

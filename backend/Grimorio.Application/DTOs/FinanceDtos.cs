@@ -40,6 +40,8 @@ public class UpsertExpenseCategoryDto
 
 public class ExpenseDto
 {
+    public int? DeliveryOrderNumber { get; set; }
+    public Guid? DeliveryOrderId { get; set; }
     public Guid Id { get; set; }
     public DateTime ExpenseDate { get; set; }
     public Guid CostCenterId { get; set; }
@@ -68,6 +70,7 @@ public class ExpenseDto
 
 public class CreateExpenseDto
 {
+    public Guid? DeliveryOrderId { get; set; }
     public DateTime ExpenseDate { get; set; }
     public Guid CostCenterId { get; set; }
     public Guid ExpenseCategoryId { get; set; }

@@ -3,6 +3,8 @@ using MediatR;
 
 namespace Grimorio.Application.Features.POS.Commands;
 
+public record UpdateDeliveryChargeCommand(Guid BranchId, Guid OrderId, decimal Amount, Guid? TaxRateId) : IRequest<OrderDto>;
+
 public record RecalculateOrderPromotionsCommand(Guid BranchId, Guid OrderId) : IRequest<OrderDto>;
 
 // ── Estaciones ────────────────────────────────────────────────────────────
@@ -61,6 +63,8 @@ public class UpdateTablePositionCommand : IRequest<bool>
 
 public class CreateOrderCommand : IRequest<OrderDto>
 {
+    public decimal DeliveryFee { get; set; }
+    public Guid? DeliveryTaxRateId { get; set; }
     public Guid BranchId { get; set; }
     public Guid? WaiterId { get; set; }
     public string Type { get; set; } = string.Empty;

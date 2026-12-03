@@ -60,7 +60,7 @@ public class CorrectOrderItemCommandHandler(GrimorioDbContext db) : IRequestHand
         var payments = order.Payments.Where(p => !p.IsDeleted).ToList();
         if (order.Status == OrderStatus.Cancelled || item.Status == OrderItemStatus.Cancelled)
             throw new InvalidOperationException("El pedido o plato ya esta cancelado. Actualiza la cuenta.");
-        if (order.PaidAt.HasValue || payments.Any(p => p.Items.Count == 0)
+        if (order.PaidAt.HasValue || payments.Any(p => p.Items.Count == 0 && p.DeliveryFee == 0)
             || payments.SelectMany(p => p.Items).Any(i => !i.IsDeleted && i.OrderItemId == item.Id))
             throw new InvalidOperationException("Solo se pueden corregir platos sin cobrar y con pagos detallados.");
         if (data.Disposition == "PreparedWaste" && order.Status == OrderStatus.Draft)

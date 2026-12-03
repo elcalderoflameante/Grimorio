@@ -15,13 +15,17 @@ internal static class SecondUnitPromotionGroups
         foreach (var item in items)
             if (item.TaxRateId.HasValue && taxes.TryGetValue(item.TaxRateId.Value, out var tax)) item.TaxRate = tax;
         var ids = items.Select(i => i.PromotionId).Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
-        if (ids.Length == 0) return;
+        if (ids.Length == 0)
+        {
+            if (order.DeliveryFee > 0) PosMapper.RecalculateOrderTotals(order);
+            return;
+        }
         var promotions = await db.Promotions.Where(p => ids.Contains(p.Id) && p.BranchId == order.BranchId)
             .ToDictionaryAsync(p => p.Id, ct);
         var payments = await db.OrderPayments.Where(p => p.OrderId == order.Id && p.BranchId == order.BranchId && !p.IsDeleted)
             .Include(p => p.Items.Where(i => !i.IsDeleted)).ToListAsync(ct);
         // Legacy payments without line details cannot be repriced safely.
-        if (payments.Any(p => p.Items.Count == 0)) return;
+        if (payments.Any(p => p.Items.Count == 0 && p.DeliveryFee == 0)) return;
         var paidIds = payments.SelectMany(p => p.Items).Select(i => i.OrderItemId).ToHashSet();
         var frozenGroups = items.Where(i => paidIds.Contains(i.Id) && i.PromotionGroupId.HasValue)
             .Select(i => i.PromotionGroupId!.Value).ToHashSet();

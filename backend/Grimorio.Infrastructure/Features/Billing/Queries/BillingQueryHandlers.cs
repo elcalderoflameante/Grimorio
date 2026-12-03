@@ -301,7 +301,7 @@ public class GetThermalReceiptHandler : IRequestHandler<GetThermalReceiptQuery, 
             .OrderByDescending(d => d.CreatedAt)
             .FirstOrDefaultAsync(ct);
 
-        var itemTotal = payment.Items.Where(i => !i.IsDeleted).Sum(i => i.Total);
+        var itemTotal = payment.Items.Where(i => !i.IsDeleted).Sum(i => i.Total) + payment.DeliveryFee;
         var subtotal = itemTotal > 0 ? itemTotal : payment.OrderAmount;
         var tendered = payment.Lines.Where(l => !l.IsDeleted).Sum(l => l.AmountTendered);
         var change = payment.Lines.Where(l => !l.IsDeleted).Sum(l => l.Change);
@@ -348,6 +348,10 @@ public class GetThermalReceiptHandler : IRequestHandler<GetThermalReceiptQuery, 
                     UnitPrice = i.UnitPrice,
                     Total = i.Total,
                 })
+                .Concat(payment.DeliveryFee > 0 ? new[] { new ThermalReceiptItemDto
+                {
+                    Name = "Servicio a domicilio", Quantity = 1, UnitPrice = payment.DeliveryFee, Total = payment.DeliveryFee,
+                }} : [])
                 .ToList(),
             Payments = payment.Lines
                 .Where(l => !l.IsDeleted)
@@ -511,6 +515,15 @@ public class GetSalesProfitabilityHandler : IRequestHandler<GetSalesProfitabilit
             var order = payment.Order;
             if (order is null) continue;
 
+            if (payment.DeliveryFee > 0)
+            {
+                var deliveryBase = Math.Round(payment.DeliveryFee / (1 + payment.DeliveryTaxPercentage / 100), 2);
+                rows.Add(new SalesProfitabilityLine(Guid.Empty, "Servicio a domicilio", "DOMICILIO", "Domicilios",
+                    null, null, 1, payment.DeliveryFee, deliveryBase, payment.DeliveryFee - deliveryBase,
+                    0, 0, false, false, payment.OrderId, payment.CashSession?.CashRegisterId,
+                    payment.CashSession?.CashRegister?.Name ?? "Sin caja", null, null, 0, null, false));
+            }
+
             var paidItems = payment.Items.Where(i => !i.IsDeleted && i.Quantity > 0).ToList();
             if (paidItems.Count > 0)
             {
@@ -545,6 +558,7 @@ public class GetSalesProfitabilityHandler : IRequestHandler<GetSalesProfitabilit
                 continue;
             }
 
+            if (payment.DeliveryFee > 0) continue;
             // Compatibilidad con cobros anteriores al detalle por item.
             var ratio = order.Total > 0 ? payment.OrderAmount / order.Total : 1m;
             if (ratio <= 0) continue;
@@ -638,7 +652,7 @@ public class GetSalesProfitabilityHandler : IRequestHandler<GetSalesProfitabilit
             TaxAmount = Round2(rows.Sum(r => r.TaxAmount)),
             FoodCost = Round2(rows.Sum(r => r.TotalFoodCost)),
             TotalOrders = rows.Select(r => r.OrderId).Distinct().Count(),
-            TotalItems = Round2(rows.Sum(r => r.Quantity)),
+            TotalItems = Round2(rows.Where(r => r.MenuItemId != Guid.Empty).Sum(r => r.Quantity)),
             MissingCostLines = rows.Count(r => r.HasMissingCosts),
             ConversionWarningLines = rows.Count(r => r.HasConversionWarnings),
         };
@@ -712,7 +726,8 @@ public class GetSalesProfitabilityHandler : IRequestHandler<GetSalesProfitabilit
     }
 
     private static string SaleKind(SalesProfitabilityLine row) =>
-        row.PromotionId.HasValue || !string.IsNullOrWhiteSpace(row.PromotionName) ? "Promotion"
+        row.MenuItemId == Guid.Empty ? "Delivery"
+        : row.PromotionId.HasValue || !string.IsNullOrWhiteSpace(row.PromotionName) ? "Promotion"
         : row.DiscountAmount > 0 ? "Unclassified" : "Regular";
 
     private static string PromotionKey(SalesProfitabilityLine row) =>

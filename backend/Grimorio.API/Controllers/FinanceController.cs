@@ -139,9 +139,21 @@ public class FinanceController : ControllerBase
         return NoContent();
     }
 
+    [Authorize(Policy = "Finance.Expenses.Create")]
+    [HttpGet("expenses/catalogs")]
+    public async Task<IActionResult> GetExpenseCatalogs(CancellationToken ct)
+    {
+        if (!TryGetBranchId(out var branchId)) return Unauthorized();
+        var centers = await _mediator.Send(new GetCostCentersQuery { BranchId = branchId, ActiveOnly = true }, ct);
+        var categories = await _mediator.Send(new GetExpenseCategoriesQuery { BranchId = branchId, ActiveOnly = true }, ct);
+        var methods = await _mediator.Send(new Grimorio.Application.Features.Billing.Queries.GetPaymentMethodsQuery { ActiveOnly = true }, ct);
+        return Ok(new { CostCenters = centers, Categories = categories, PaymentMethods = methods });
+    }
+
     [Authorize(Policy = "Finance.Expenses.View")]
     [HttpGet("expenses")]
     public async Task<IActionResult> GetExpenses(
+        [FromQuery] Guid? deliveryOrderId,
         [FromQuery] string? status,
         [FromQuery] Guid? costCenterId,
         [FromQuery] Guid? expenseCategoryId,
@@ -155,6 +167,7 @@ public class FinanceController : ControllerBase
 
         var result = await _mediator.Send(new GetExpensesQuery
         {
+            DeliveryOrderId = deliveryOrderId,
             BranchId = branchId,
             Status = status,
             CostCenterId = costCenterId,
@@ -234,6 +247,7 @@ public class FinanceController : ControllerBase
 
         var result = await _mediator.Send(new CreateExpenseCommand
         {
+            DeliveryOrderId = dto.DeliveryOrderId,
             BranchId = branchId,
             UserId = userId,
             UserName = BuildUserName(),

@@ -1,5 +1,7 @@
 namespace Grimorio.Application.DTOs;
 
+public record DeliveryChargeDto(decimal Amount, Guid? TaxRateId);
+
 // ── Estaciones de trabajo ─────────────────────────────────────────────────
 
 public class WorkStationDto
@@ -27,6 +29,8 @@ public class UpdateWorkStationDto
 
 public class OrderDto
 {
+    public decimal DeliveryFee { get; set; }
+    public decimal DeliveryTaxPercentage { get; set; }
     public Guid Id { get; set; }
     public int Number { get; set; }
     public string Type { get; set; } = string.Empty;
@@ -125,6 +129,8 @@ public class OrderItemDto
 
 public class CreateOrderDto
 {
+    public decimal DeliveryFee { get; set; }
+    public Guid? DeliveryTaxRateId { get; set; }
     public string Type { get; set; } = string.Empty;
     public Guid? TableId { get; set; }
     public string? CustomerName { get; set; }

@@ -51,6 +51,10 @@ public class ExpenseConfiguration : BaseEntityConfiguration<Expense>
     {
         base.Configure(builder);
         builder.ToTable("Expenses", "finance");
+        builder.HasOne<Grimorio.Domain.Entities.POS.Order>().WithMany()
+            .HasForeignKey(x => x.DeliveryOrderId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.DeliveryOrderId).IsUnique()
+            .HasFilter("\"DeliveryOrderId\" IS NOT NULL AND \"IsDeleted\" = false AND \"Status\" = 'Registered'");
 
         builder.Property(x => x.SupplierName).HasMaxLength(200);
         builder.Property(x => x.DocumentNumber).HasMaxLength(80);

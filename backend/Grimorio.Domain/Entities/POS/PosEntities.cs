@@ -104,6 +104,9 @@ public class WorkStation : BaseEntity
 
 public class Order : BaseEntity
 {
+    public decimal DeliveryFee { get; set; }
+    public decimal DeliveryTaxPercentage { get; set; }
+    public string? DeliveryTaxSriCode { get; set; }
     public int Number { get; set; }
     public Guid? PublicSubmissionId { get; set; }
     public OrderType Type { get; set; }

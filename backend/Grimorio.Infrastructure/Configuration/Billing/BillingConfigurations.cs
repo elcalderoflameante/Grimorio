@@ -234,6 +234,9 @@ public class OrderPaymentConfiguration : BaseEntityConfiguration<OrderPayment>
         base.Configure(builder);
         builder.ToTable("OrderPayments", "billing");
         builder.Property(x => x.NoteConversionReason).HasMaxLength(500);
+        builder.Property(x => x.DeliveryFee).HasPrecision(18, 2);
+        builder.Property(x => x.DeliveryTaxPercentage).HasPrecision(8, 2);
+        builder.Property(x => x.DeliveryTaxSriCode).HasMaxLength(10);
 
         builder.Property(x => x.OrderAmount).HasColumnType("numeric(18,2)");
 

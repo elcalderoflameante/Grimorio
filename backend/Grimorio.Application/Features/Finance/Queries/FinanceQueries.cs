@@ -18,6 +18,7 @@ public class GetExpenseCategoriesQuery : IRequest<List<ExpenseCategoryDto>>
 
 public class GetExpensesQuery : IRequest<List<ExpenseDto>>
 {
+    public Guid? DeliveryOrderId { get; set; }
     public Guid BranchId { get; set; }
     public string? Status { get; set; }
     public Guid? CostCenterId { get; set; }

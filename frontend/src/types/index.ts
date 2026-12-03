@@ -1567,6 +1567,8 @@ export interface OrderItemDto {
 }
 
 export interface OrderDto {
+  deliveryFee?: number;
+  deliveryTaxPercentage?: number;
   paidAmount?: number;
   pendingPaymentTotal?: number;
   paidAt?: string;
@@ -1619,6 +1621,8 @@ export interface CreateOrderItemDto {
 }
 
 export interface CreateOrderDto {
+  deliveryFee?: number;
+  deliveryTaxRateId?: string;
   type: OrderType;
   tableId?: string;
   customerName?: string;
@@ -1919,6 +1923,8 @@ export interface UpsertExpenseCategoryDto {
 export type ExpenseStatus = 'Registered' | 'Cancelled';
 
 export interface ExpenseDto {
+  deliveryOrderNumber?: number;
+  deliveryOrderId?: string;
   id: string;
   expenseDate: string;
   costCenterId: string;
@@ -1946,6 +1952,7 @@ export interface ExpenseDto {
 }
 
 export interface CreateExpenseDto {
+  deliveryOrderId?: string;
   expenseDate: string;
   costCenterId: string;
   expenseCategoryId: string;
@@ -2180,6 +2187,7 @@ export interface PaymentLineDto {
 }
 
 export interface OrderPaymentDto {
+  deliveryFee?: number;
   cashSessionStatus?: 'Open' | 'Closed';
   noteConvertedAt?: string;
   noteConversionReason?: string;
@@ -2322,7 +2330,7 @@ export interface SalesProfitabilityItemDto {
 
 export interface SalesProfitabilityBreakdownDto extends SalesProfitabilityItemDto {
   rowKey: string;
-  saleKind: 'Regular' | 'Promotion' | 'Unclassified';
+  saleKind: 'Regular' | 'Promotion' | 'Unclassified' | 'Delivery';
   promotionId?: string;
   promotionName?: string;
   pairEquivalents?: number | null;
@@ -2412,6 +2420,8 @@ export interface AddPaymentLineDto {
 }
 
 export interface AddOrderPaymentDto {
+  deliveryFee?: number;
+  deliveryOnly?: boolean;
   loyaltyMemberId?: string;
   idempotencyKey: string;
   orderAmount: number;

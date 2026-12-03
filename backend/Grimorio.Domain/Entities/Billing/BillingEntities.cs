@@ -208,6 +208,9 @@ public class CashSession : BaseEntity
 
 public class OrderPayment : BaseEntity
 {
+    public decimal DeliveryFee { get; set; }
+    public decimal DeliveryTaxPercentage { get; set; }
+    public string? DeliveryTaxSriCode { get; set; }
     public Guid? LoyaltyMemberId { get; set; }
     public string? OriginalPaymentLinesJson { get; set; }
     public Guid OrderId { get; set; }

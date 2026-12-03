@@ -59,6 +59,7 @@ public class DeleteExpenseCategoryCommand : IRequest<bool>
 
 public class CreateExpenseCommand : IRequest<ExpenseDto>
 {
+    public Guid? DeliveryOrderId { get; set; }
     public Guid BranchId { get; set; }
     public Guid UserId { get; set; }
     public string UserName { get; set; } = string.Empty;

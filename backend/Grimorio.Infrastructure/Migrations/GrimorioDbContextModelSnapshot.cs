@@ -1201,6 +1201,18 @@ namespace Grimorio.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("DeliveryTaxPercentage")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<string>("DeliveryTaxSriCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<int>("DocumentType")
                         .HasColumnType("integer");
 
@@ -1932,6 +1944,9 @@ namespace Grimorio.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DeliveryOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("DocumentNumber")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
@@ -1987,6 +2002,10 @@ namespace Grimorio.Infrastructure.Migrations
                     b.HasIndex("CashSessionId");
 
                     b.HasIndex("CostCenterId");
+
+                    b.HasIndex("DeliveryOrderId")
+                        .IsUnique()
+                        .HasFilter("\"DeliveryOrderId\" IS NOT NULL AND \"IsDeleted\" = false AND \"Status\" = 'Registered'");
 
                     b.HasIndex("ExpenseCategoryId");
 
@@ -6512,6 +6531,18 @@ namespace Grimorio.Infrastructure.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("character varying(400)");
 
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("DeliveryTaxPercentage")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<string>("DeliveryTaxSriCode")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<decimal>("DiscountTotal")
                         .HasColumnType("numeric(18,2)");
 
@@ -8961,6 +8992,11 @@ namespace Grimorio.Infrastructure.Migrations
                         .HasForeignKey("CostCenterId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Grimorio.Domain.Entities.POS.Order", null)
+                        .WithMany()
+                        .HasForeignKey("DeliveryOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Grimorio.Domain.Entities.Finance.ExpenseCategory", "ExpenseCategory")
                         .WithMany()

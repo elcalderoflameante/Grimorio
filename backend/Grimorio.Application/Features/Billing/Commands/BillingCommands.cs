@@ -255,6 +255,8 @@ public class PaymentLineCommand
 
 public class PayOrderCommand : IRequest<OrderPaymentDto>
 {
+    public bool DeliveryOnly { get; set; }
+    public decimal? DeliveryFee { get; set; }
     public Guid? LoyaltyMemberId { get; set; }
     public Guid OrderId { get; set; }
     public Guid BranchId { get; set; }

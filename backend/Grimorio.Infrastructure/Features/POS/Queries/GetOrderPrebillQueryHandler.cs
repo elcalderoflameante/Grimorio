@@ -65,7 +65,11 @@ public class GetOrderPrebillQueryHandler(GrimorioDbContext db) : IRequestHandler
                     OptionName = s.OptionName, Quantity = s.Quantity, UnitPriceDelta = s.UnitPriceDelta,
                     TotalPriceDelta = s.Quantity * s.UnitPriceDelta,
                 }).ToList(),
-            }).ToList(),
+            }).Concat(order.DeliveryFee > 0 ? new[] { new OrderPrebillItemDto
+            {
+                Name = "Servicio a domicilio", Quantity = 1, UnitPrice = order.DeliveryFee, Total = order.DeliveryFee,
+            }} : []).ToList(),
+            DeliveryFee = order.DeliveryFee,
             Subtotal = order.Subtotal, Discount = order.DiscountTotal, Tax = order.TaxAmount,
             SubtotalWithoutTax = order.Total - order.TaxAmount + discountWithoutTax,
             DiscountWithoutTax = discountWithoutTax,

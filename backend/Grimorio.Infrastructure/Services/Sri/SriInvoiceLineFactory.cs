@@ -9,9 +9,9 @@ public static class SriInvoiceLineFactory
     public static List<SriInvoiceLine> Build(OrderPayment payment, Order order)
     {
         var paymentItems = payment.Items.Where(i => !i.IsDeleted).ToList();
-        if (paymentItems.Count > 0)
+        if (paymentItems.Count > 0 || payment.DeliveryFee > 0)
         {
-            return paymentItems.Select(i =>
+            var lines = paymentItems.Select(i =>
             {
                 var orderItem = i.OrderItem
                     ?? throw new InvalidOperationException("No se pudo recuperar el item cobrado para generar la factura.");
@@ -33,6 +33,11 @@ public static class SriInvoiceLineFactory
                     Tax = i.Tax,
                 };
             }).ToList();
+            if (payment.DeliveryFee > 0)
+                lines.Add(new SriInvoiceLine("DOMICILIO", "Servicio a domicilio", 1, payment.DeliveryFee,
+                    payment.DeliveryTaxSriCode ?? throw new InvalidOperationException("El domicilio no tiene tarifa de IVA."),
+                    payment.DeliveryTaxPercentage, payment.DeliveryFee, payment.DeliveryFee));
+            return lines;
         }
 
         // Compatibilidad con cobros anteriores a la persistencia obligatoria del detalle.

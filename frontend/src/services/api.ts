@@ -727,6 +727,10 @@ export const posApi = {
     apiClient.get<ActiveOrderSummaryDto[]>('/pos/ordenes/activas/resumen'),
   getOrden: (id: string): Promise<AxiosResponse<OrderDto>> =>
     apiClient.get<OrderDto>(`/pos/ordenes/${id}`),
+  updateDeliveryCharge: (id: string, amount: number, taxRateId?: string): Promise<AxiosResponse<OrderDto>> =>
+    apiClient.put<OrderDto>(`/pos/ordenes/${id}/domicilio`, { amount, taxRateId }),
+  getDeliveryTaxRates: (): Promise<AxiosResponse<TaxRateDto[]>> =>
+    apiClient.get<TaxRateDto[]>('/pos/domicilios/tarifas'),
   getPrebill: (id: string): Promise<AxiosResponse<OrderPrebillDto>> =>
     apiClient.get<OrderPrebillDto>(`/pos/ordenes/${id}/precuenta`),
   createOrder: (data: CreateOrderDto): Promise<AxiosResponse<OrderDto>> =>
@@ -785,6 +789,8 @@ export const purchasesApi = {
 };
 
 export const financeApi = {
+  getExpenseCatalogs: (): Promise<AxiosResponse<{ costCenters: CostCenterDto[]; categories: ExpenseCategoryDto[]; paymentMethods: PaymentMethodConfigDto[] }>> =>
+    apiClient.get('/finance/expenses/catalogs'),
   getCostCenters: (activeOnly?: boolean): Promise<AxiosResponse<CostCenterDto[]>> =>
     apiClient.get<CostCenterDto[]>('/finance/cost-centers', { params: activeOnly !== undefined ? { activeOnly } : undefined }),
   createCostCenter: (data: UpsertCostCenterDto): Promise<AxiosResponse<CostCenterDto>> =>
@@ -804,6 +810,7 @@ export const financeApi = {
     apiClient.delete<void>(`/finance/expense-categories/${id}`),
 
   getExpenses: (params?: {
+    deliveryOrderId?: string;
     status?: string;
     costCenterId?: string;
     expenseCategoryId?: string;

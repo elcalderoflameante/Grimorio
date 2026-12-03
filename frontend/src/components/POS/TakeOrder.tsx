@@ -7,7 +7,7 @@ import { menuApi, posApi } from '../../services/api';
 import type {
   MenuCategoryDto, CreateOrderItemDto, MenuItemDto,
   OrderDto, RestaurantTableDto, OrderType,
-  CreateModifierSelectionDto, MenuItemAvailabilityDto, PromotionDto
+  CreateModifierSelectionDto, MenuItemAvailabilityDto, PromotionDto, TaxRateDto
 } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { menuItemName } from '../../utils/menuItemName';
@@ -79,6 +79,9 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
   const [saving, setSaving] = useState(false);
   const [clientName, setClientName] = useState('');
   const [address, setAddress] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [deliveryRates, setDeliveryRates] = useState<TaxRateDto[]>([]);
+  const [deliveryTaxRateId, setDeliveryTaxRateId] = useState<string>();
   const [notes, setNotes] = useState('');
   const [obsModal, setObsModal] = useState<{ idx: number; obs: string } | null>(null);
 
@@ -93,11 +96,15 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
     const loadData = async () => {
       setLoading(true);
       try {
-        const [cats, its, promos] = await Promise.all([
+        const [cats, its, promos, taxes] = await Promise.all([
           menuApi.getCategories(),
           menuApi.getItems({ activeOnly: true, availableOnly: true, lightweight: true }),
           posApi.getPromotions(),
+          orderType === 'Delivery' && !existingOrder ? posApi.getDeliveryTaxRates() : Promise.resolve({ data: [] as TaxRateDto[] }),
         ]);
+        const taxableRates = taxes.data.filter(t => t.percentage > 0 && ['2', '4', '8', '10'].includes(t.sriCode));
+        setDeliveryRates(taxableRates);
+        setDeliveryTaxRateId(taxableRates.find(t => t.isDefault)?.id);
         const stock = await menuApi.getAvailability({ activeOnly: true, availableOnly: true });
         let menuItems = its.data;
         if (existingOrder) {
@@ -137,7 +144,7 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
       finally { setLoading(false); }
     };
     loadData();
-  }, [existingOrder]);
+  }, [existingOrder, orderType]);
 
   const itemsById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const availabilityByItemId = useMemo(
@@ -344,27 +351,38 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
     () => lines.reduce((sum, l) => sum + calculateLineDiscount(l), 0),
     [lines, promotionsByItemId]
   );
-  const total = Math.max(0, subtotal - discountTotal);
+  const total = Math.max(0, subtotal - discountTotal) + (orderType === 'Delivery' ? existingOrder?.deliveryFee ?? deliveryFee : 0);
 
   // El precio en menú ya incluye IVA — extraemos la base y el impuesto
-  const fiscal = useMemo(() => lines.reduce((acc, l) => {
+  const fiscal = useMemo(() => {
+    const result = lines.reduce((acc, l) => {
     const menuItem = itemsById.get(l.menuItemId);
     const sriCode = menuItem?.taxRateSriCode;
     const taxPct = menuItem?.taxRatePercentage;
     const gross = l.price * l.quantity;
     const net = Math.max(0, gross - calculateLineDiscount(l));
-    if (sriCode === '10' && taxPct) {
+    if (sriCode && ['2', '4', '8', '10'].includes(sriCode) && taxPct) {
       const base = Math.round(net / (1 + taxPct / 100) * 100) / 100;
       const iva = Math.round((net - base) * 100) / 100;
       acc.base15 += base;
       acc.iva15 += iva;
-    } else if (sriCode === '0' || sriCode === '8') {
+    } else if (sriCode === '0') {
       acc.base0 += net;
     } else {
       acc.baseExempt += net;
     }
     return acc;
-  }, { base15: 0, base0: 0, baseExempt: 0, iva15: 0 }), [itemsById, lines, promotionsByItemId]);
+    }, { base15: 0, base0: 0, baseExempt: 0, iva15: 0 });
+    if (orderType === 'Delivery') {
+      const fee = existingOrder?.deliveryFee ?? deliveryFee;
+      const percentage = existingOrder?.deliveryTaxPercentage
+        ?? deliveryRates.find(t => t.id === deliveryTaxRateId)?.percentage ?? 0;
+      const base = Math.round(fee / (1 + percentage / 100) * 100) / 100;
+      result.base15 += base;
+      result.iva15 += fee - base;
+    }
+    return result;
+  }, [itemsById, lines, promotionsByItemId, orderType, existingOrder, deliveryFee, deliveryRates, deliveryTaxRateId]);
 
   const handleSave = async (confirm: boolean) => {
     if (operationInFlight.current) return;
@@ -414,6 +432,8 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
           tableId: table?.id,
           customerName: clientName || undefined,
           deliveryAddress: address || undefined,
+          deliveryFee: orderType === 'Delivery' ? deliveryFee : 0,
+          deliveryTaxRateId,
           notes: notes || undefined,
           items: itemsPayload,
         })).data;
@@ -486,6 +506,16 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
       </div>
 
       {/* Cliente info for non-table orders */}
+      {orderType === 'Delivery' && !existingOrder && (
+        <Space wrap style={{ marginBottom: 12 }}>
+          <Text>Domicilio (IVA incluido)</Text>
+          <InputNumber aria-label="Domicilio (IVA incluido)" min={0} max={999999.99} precision={2}
+            prefix="$" value={deliveryFee} onChange={value => setDeliveryFee(value ?? 0)} />
+          {deliveryFee > 0 && <Select aria-label="IVA del domicilio" placeholder="IVA del domicilio" value={deliveryTaxRateId}
+            onChange={setDeliveryTaxRateId} style={{ width: 170 }}
+            options={deliveryRates.map(t => ({ value: t.id, label: t.name }))} />}
+        </Space>
+      )}
       {orderType !== 'DineIn' && (
         <Row gutter={8} style={{ marginBottom: 12 }}>
           <Col span={orderType === 'Delivery' ? 12 : 24}>
@@ -728,11 +758,11 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
             {fiscal.base15 > 0 && (
               <div style={{ marginBottom: 4 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text type="secondary" style={{ fontSize: 11 }}>Base 15%</Text>
+                  <Text type="secondary" style={{ fontSize: 11 }}>Base gravada</Text>
                   <Text style={{ fontSize: 11 }}>${fiscal.base15.toFixed(2)}</Text>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <Text type="secondary" style={{ fontSize: 11 }}>IVA 15%</Text>
+                  <Text type="secondary" style={{ fontSize: 11 }}>IVA incluido</Text>
                   <Text style={{ fontSize: 11, color: '#1677ff' }}>${fiscal.iva15.toFixed(2)}</Text>
                 </div>
               </div>

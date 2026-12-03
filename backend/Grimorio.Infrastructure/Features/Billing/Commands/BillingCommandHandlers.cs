@@ -838,6 +838,13 @@ public class PayOrderHandler : IRequestHandler<PayOrderCommand, OrderPaymentDto>
         }
 
         var alreadyPaid = order.Payments.Where(p => !p.IsDeleted).Sum(p => p.OrderAmount);
+        var paidDelivery = order.Payments.Where(p => !p.IsDeleted).Sum(p => p.DeliveryFee);
+        if (req.DeliveryOnly && req.Items.Count > 0)
+            throw new PaymentRejectedException("Un cobro solo de domicilio no puede incluir platos.");
+        var deliveryFee = req.DeliveryFee ?? Math.Max(0, order.DeliveryFee - paidDelivery);
+        if (deliveryFee < 0 || deliveryFee != Math.Round(deliveryFee, 2)
+            || deliveryFee > order.DeliveryFee - paidDelivery)
+            throw new PaymentRejectedException("El domicilio a cobrar supera el valor pendiente o no es valido.");
 
         var totalTendered = req.Lines.Sum(l => l.AmountTendered);
         if (totalTendered < req.OrderAmount)
@@ -899,12 +906,12 @@ public class PayOrderHandler : IRequestHandler<PayOrderCommand, OrderPaymentDto>
         var paidTotals = paidItems.GroupBy(i => i.OrderItemId)
             .ToDictionary(g => g.Key, g => g.Sum(i => i.Total));
         if (activeOrderItems.Any(i => i.Promotion != null)
-            && Math.Abs(paidItems.Sum(i => i.Total) - alreadyPaid) > 0.01m)
+            && Math.Abs(paidItems.Sum(i => i.Total) + paidDelivery - alreadyPaid) > 0.01m)
             throw new PaymentRejectedException("Los cobros anteriores no tienen un detalle compatible. Revisa la orden antes de aplicar precios promocionales al saldo.");
 
         // En un cobro no dividido, persistir igualmente el detalle exacto de todo lo pendiente.
         // Ese snapshot es la fuente de la factura, el ticket y la trazabilidad del inventario.
-        if (selectedItems.Count == 0)
+        if (selectedItems.Count == 0 && !req.DeliveryOnly)
         {
             selectedItems = activeOrderItems
                 .Select(i => new PaymentItemCommand
@@ -973,13 +980,16 @@ public class PayOrderHandler : IRequestHandler<PayOrderCommand, OrderPaymentDto>
                 }
             }
 
-            var itemsAmount = paymentItems.Sum(i => i.Total);
+            var itemsAmount = paymentItems.Sum(i => i.Total) + deliveryFee;
             if (Math.Abs(itemsAmount - req.OrderAmount) > 0.01m)
                 throw new PaymentRejectedException($"El total de items seleccionados ({itemsAmount:F2}) no coincide con el monto a cobrar ({req.OrderAmount:F2}).");
         }
 
-        if (paymentItems.Count == 0)
+        if (paymentItems.Count == 0 && deliveryFee == 0)
             throw new PaymentRejectedException("No existen items pendientes para asociar al cobro.");
+
+        if (Math.Abs(paymentItems.Sum(i => i.Total) + deliveryFee - req.OrderAmount) > 0.01m)
+            throw new PaymentRejectedException("Los platos y el domicilio no coinciden con el monto a cobrar.");
 
         PosMapper.RecalculateOrderTotals(order);
         var remaining = order.Total - alreadyPaid;
@@ -1032,6 +1042,9 @@ public class PayOrderHandler : IRequestHandler<PayOrderCommand, OrderPaymentDto>
             CustomerId = req.CustomerId, DocumentType = docType,
             LoyaltyMemberId = req.LoyaltyMemberId,
             OrderAmount = req.OrderAmount, PaidAt = paidAt,
+            DeliveryFee = deliveryFee,
+            DeliveryTaxPercentage = order.DeliveryTaxPercentage,
+            DeliveryTaxSriCode = order.DeliveryTaxSriCode,
             Customer = customer,
         };
         foreach (var item in paymentItems)
@@ -1181,6 +1194,8 @@ public class PayOrderHandler : IRequestHandler<PayOrderCommand, OrderPaymentDto>
         var originalCustomer = payment.NoteConvertedAt.HasValue ? payment.NoteOriginalCustomerId : payment.CustomerId;
         var originalType = payment.NoteConvertedAt.HasValue ? DocumentType.NotaDeVenta : payment.DocumentType;
         if (payment.LoyaltyMemberId != req.LoyaltyMemberId || payment.OrderId != req.OrderId || payment.OrderAmount != req.OrderAmount
+            || (req.DeliveryOnly && payment.Items.Any(i => !i.IsDeleted))
+            || (req.DeliveryFee.HasValue && req.DeliveryFee != payment.DeliveryFee)
             || originalCustomer != req.CustomerId || originalType.ToString() != req.DocumentType
             || (req.CashSessionId.HasValue && payment.CashSessionId != req.CashSessionId))
             throw new PaymentIdempotencyConflictException();
@@ -2032,6 +2047,7 @@ internal static class BillingMapper
         TableCode = tableCode,
         DocumentType = p.DocumentType.ToString(),
         OrderAmount = p.OrderAmount, PaidAt = p.PaidAt,
+        DeliveryFee = p.DeliveryFee,
         Lines = p.Lines.Select(l => new PaymentLineDto
         {
             UpdatedAt = l.UpdatedAt,

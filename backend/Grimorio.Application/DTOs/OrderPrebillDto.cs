@@ -2,6 +2,7 @@ namespace Grimorio.Application.DTOs;
 
 public class OrderPrebillDto
 {
+    public decimal DeliveryFee { get; set; }
     public Guid OrderId { get; set; }
     public int OrderNumber { get; set; }
     public string? TableCode { get; set; }

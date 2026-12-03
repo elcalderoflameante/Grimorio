@@ -4,6 +4,7 @@ import type { LoyaltyMemberReference } from '../services/loyaltyApi';
 export interface SplitRow { checked: boolean; qty: number }
 
 export interface ClientPaymentAccount {
+  includeDelivery?: boolean;
   id: number;
   docType: string;
   customer: CustomerDto | null;

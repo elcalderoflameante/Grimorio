@@ -8,6 +8,7 @@ import AdminOrderItemCorrectionModal from './AdminOrderItemCorrectionModal';
 import ChangeOrderTableButton from './ChangeOrderTableButton';
 import PrintOrderPrebillButton from './PrintOrderPrebillButton';
 import ClientPaymentTabs from './ClientPaymentTabs';
+import DeliveryControls from './DeliveryControls';
 import LoyaltyMemberPicker from '../Marketing/LoyaltyMemberPicker';
 import type {
   OrderDto, OrderItemDto, RestaurantTableDto, PaymentMethodConfigDto,
@@ -158,7 +159,7 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
     ? { methodId: defaultMethod.id, amountTendered: 0, cardPaymentType: 'Debit', cardBankId: cardBanks[0]?.id, cardBrand: 'Visa', authorizationNumber: '' }
     : { methodId: defaultMethod.id, amountTendered: 0 });
   const payLines = currentPayment.payLines.length ? currentPayment.payLines : defaultPayLine ? [defaultPayLine] : [];
-  const updatePaymentField = <K extends 'docType' | 'customer' | 'payLines' | 'splitRows' | 'loyaltyMember'>(key: K, action: SetStateAction<ClientPaymentAccount[K]>) => {
+  const updatePaymentField = <K extends 'docType' | 'customer' | 'payLines' | 'splitRows' | 'loyaltyMember' | 'includeDelivery'>(key: K, action: SetStateAction<ClientPaymentAccount[K]>) => {
     const update = (account: ClientPaymentAccount) => {
       if (account.payment) return account;
       const previous = key === 'payLines' ? (account.payLines.length ? account.payLines : payLines) : account[key];
@@ -271,7 +272,12 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
 
   const alreadyPaid = payments.reduce((s, p) => s + p.orderAmount, 0);
   const paidQtyByItem = paidItemQuantities(payments);
-  const hasAmbiguousPayments = payments.some(payment => !payment.items?.length);
+  const hasAmbiguousPayments = payments.some(payment => !payment.items?.length && !payment.deliveryFee);
+  const pendingDelivery = Math.max(0, (order?.deliveryFee ?? 0) - payments.reduce((sum, p) => sum + (p.deliveryFee ?? 0), 0));
+  const deliveryAssignedElsewhere = clientAccounts.some(a => a.id !== activeClientId && !a.payment && a.includeDelivery);
+  const selectedDelivery = payTab === 'split'
+    ? currentPayment.includeDelivery && !deliveryAssignedElsewhere ? pendingDelivery : 0
+    : pendingDelivery;
   const getPendingItemQty = (itemId: string, quantity: number) =>
     Math.max(0, quantity - (paidQtyByItem[itemId] ?? 0));
   const getClientItemQty = (itemId: string, quantity: number) => clientAvailableQuantity(
@@ -323,13 +329,13 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
     allocatePaymentTotal(getPaymentLineTotal(item, hasCardLine), item.quantity, paidQtyByItem[item.id] ?? 0, quantity);
   const paymentRemaining = Math.round(activeOrderItems
     .filter(item => getPendingItemQty(item.id, item.quantity) > 0)
-    .reduce((sum, item) => sum + getSelectedPaymentTotal(item, getPendingItemQty(item.id, item.quantity)), 0) * 100) / 100;
+    .reduce((sum, item) => sum + getSelectedPaymentTotal(item, getPendingItemQty(item.id, item.quantity)), pendingDelivery) * 100) / 100;
   const splitSubtotal = Math.round(activeOrderItems.reduce((sum, item) => {
     const row = splitRows[item.id];
     const pendingQty = getClientItemQty(item.id, item.quantity);
     const qty = Math.min(row?.qty ?? pendingQty, pendingQty);
     return row?.checked && qty > 0 ? sum + getSelectedPaymentTotal(item, qty) : sum;
-  }, 0) * 100) / 100;
+  }, selectedDelivery) * 100) / 100;
   const buildLineForMethod = (methodId: string, amountTendered = 0): PayLine => {
     const method = getMethod(methodId);
     return method?.isCard
@@ -593,6 +599,9 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
       const dto: AddOrderPaymentDto = stored ?? pendingPayment ?? {
         idempotencyKey: createIdempotencyKey(),
         orderAmount: targetAmount,
+        deliveryFee: selectedDelivery,
+        deliveryOnly: payTab === 'split' && selectedDelivery > 0 && !order.items.some(item =>
+          splitRows[item.id]?.checked && getClientItemQty(item.id, item.quantity) > 0),
         loyaltyMemberId: currentPayment.loyaltyMember?.id,
         documentType: docType,
         customerId: customer?.id,
@@ -920,6 +929,12 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
 
   const splitSelector = (
     <div style={{ marginBottom: 12 }}>
+      {pendingDelivery > 0 && <div style={{ padding: '8px 0' }}>
+        <Checkbox checked={selectedDelivery > 0} disabled={deliveryAssignedElsewhere || paying || !!pendingPayment}
+          onChange={event => updatePaymentField('includeDelivery', event.target.checked)}>
+          Domicilio: ${pendingDelivery.toFixed(2)}{deliveryAssignedElsewhere ? ' (asignado a otro cliente)' : ''}
+        </Checkbox>
+      </div>}
       <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
         Selecciona los ítems de este cobro:
       </Text>
@@ -1004,6 +1019,9 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
           <ChangeOrderTableButton order={order} disabled={paying || saving || !!pendingPayment}
             onChanged={updated => { setOrder(updated); onTableUpdated(); }} />
           <Tag>Orden #{order.number}</Tag>
+          <DeliveryControls order={order} locked={alreadyPaid > 0 || !!order.paidAt}
+            disabled={paying || saving || !!pendingPayment || refreshingPayments}
+            onChanged={updated => { setOrder(updated); onTableUpdated(); }} />
           <Tag color={STATUS_COLORS[order.status]}>{STATUS_LABELS[order.status] ?? order.status}</Tag>
         </Space>
         <Button icon={<ReloadOutlined />} size="small" onClick={loadAll} disabled={paying || refreshingPayments} />
@@ -1344,12 +1362,13 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
                   const hasExempt = order.taxableBaseExempt > 0;
                   const hasDiscount = order.discountTotal > 0;
                   const rows: { label: string; value: number; color?: string }[] = [
+                    ...((order.deliveryFee ?? 0) > 0 ? [{ label: `Domicilio (IVA ${order.deliveryTaxPercentage ?? 0}% incluido)`, value: order.deliveryFee! }] : []),
                     { label: 'Subtotal', value: order.subtotal },
                     ...(hasDiscount ? [{ label: '(-) Descuentos', value: -order.discountTotal, color: '#ff4d4f' }] : []),
-                    ...(hasBase15 ? [{ label: 'Base imponible 15%', value: order.taxableBase15 }] : []),
+                    ...(hasBase15 ? [{ label: 'Base imponible gravada', value: order.taxableBase15 }] : []),
                     ...(hasBase0 ? [{ label: 'Base imponible 0%', value: order.taxableBase0 }] : []),
                     ...(hasExempt ? [{ label: 'Base exenta', value: order.taxableBaseExempt }] : []),
-                    ...(hasBase15 ? [{ label: 'IVA 15%', value: order.iva15, color: '#1677ff' }] : []),
+                    ...(hasBase15 ? [{ label: 'IVA incluido', value: order.iva15, color: '#1677ff' }] : []),
                     ...(order.ice > 0 ? [{ label: 'ICE', value: order.ice, color: '#1677ff' }] : []),
                   ];
                   return (

@@ -45,6 +45,9 @@ public class OrdenConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.DeliveryAddress).HasMaxLength(400);
         builder.Property(x => x.Notes).HasMaxLength(500);
         builder.Property(x => x.Subtotal).HasColumnType("numeric(18,2)");
+        builder.Property(x => x.DeliveryFee).HasPrecision(18, 2);
+        builder.Property(x => x.DeliveryTaxPercentage).HasPrecision(8, 2);
+        builder.Property(x => x.DeliveryTaxSriCode).HasMaxLength(10);
         builder.Property(x => x.DiscountTotal).HasColumnType("numeric(18,2)");
         builder.Property(x => x.TaxableBase15).HasColumnType("numeric(18,2)");
         builder.Property(x => x.TaxableBase0).HasColumnType("numeric(18,2)");

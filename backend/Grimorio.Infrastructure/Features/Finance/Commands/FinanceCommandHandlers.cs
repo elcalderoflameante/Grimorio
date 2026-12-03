@@ -176,6 +176,9 @@ public class CreateExpenseHandler : IRequestHandler<CreateExpenseCommand, Expens
         }
 
         CashSession? cashSession = null;
+        // Keep the same order -> cash-session lock order used by checkout.
+        if (req.DeliveryOrderId.HasValue)
+            await Grimorio.Infrastructure.Features.POS.Commands.PosOrderLock.AcquireAsync(_db, req.BranchId, req.DeliveryOrderId.Value, ct);
         if (req.CashSessionId.HasValue)
         {
             cashSession = await _db.CashSessions
@@ -198,6 +201,7 @@ public class CreateExpenseHandler : IRequestHandler<CreateExpenseCommand, Expens
 
         var expense = new Expense
         {
+            DeliveryOrderId = req.DeliveryOrderId,
             Id = Guid.NewGuid(),
             BranchId = req.BranchId,
             ExpenseDate = req.ExpenseDate,
@@ -219,6 +223,18 @@ public class CreateExpenseHandler : IRequestHandler<CreateExpenseCommand, Expens
             CashSession = cashSession,
         };
 
+        if (req.DeliveryOrderId.HasValue)
+        {
+            var order = await _db.Orders.AsNoTracking().SingleAsync(o => o.Id == req.DeliveryOrderId && o.BranchId == req.BranchId, ct);
+            if (order.Type != Grimorio.Domain.Entities.POS.OrderType.Delivery || order.Status == Grimorio.Domain.Entities.POS.OrderStatus.Cancelled)
+                throw new InvalidOperationException("El gasto debe pertenecer a un pedido a domicilio no cancelado.");
+            if (await _db.Expenses.AnyAsync(e => e.DeliveryOrderId == order.Id && e.Status == ExpenseStatus.Registered && !e.IsDeleted, ct))
+                throw new InvalidOperationException("Este pedido ya tiene un gasto de motorizado. Anula el anterior antes de reemplazarlo.");
+            if (paymentMethod == null || paymentMethod.Purpose != PaymentMethodPurpose.Standard)
+                throw new InvalidOperationException("Selecciona un medio de pago normal para el motorizado.");
+            if (paymentMethod.IsCash && cashSession == null)
+                throw new InvalidOperationException("El pago en efectivo al motorizado requiere tu caja abierta.");
+        }
         _db.Expenses.Add(expense);
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -344,6 +360,7 @@ internal static class FinanceMapper
 
     internal static ExpenseDto MapExpense(Expense entity) => new()
     {
+        DeliveryOrderId = entity.DeliveryOrderId,
         Id = entity.Id,
         ExpenseDate = entity.ExpenseDate,
         CostCenterId = entity.CostCenterId,

@@ -333,6 +333,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         // Precio inclusivo: Total = suma bruta - descuentos (IVA ya incluido)
         order.Total = subtotal - discountTotal;
 
+        await DeliveryCharge.SetAsync(_db, order, req.DeliveryFee, req.DeliveryTaxRateId, ct);
         _db.Orders.Add(order);
         await SecondUnitPromotionGroups.RecalculateAsync(_db, order, ct);
         await ComboPreparation.InitializeAsync(_db, req.BranchId, order.Items.ToList(), ct);
@@ -792,7 +793,7 @@ public class CancelOrderItemCommandHandler : IRequestHandler<CancelOrderItemComm
             throw new InvalidOperationException("Solo se puede cancelar un plato que aun no empezo a prepararse.");
 
         var payments = order.Payments.Where(p => !p.IsDeleted).ToList();
-        if (payments.Any(p => p.Items.Count == 0))
+        if (payments.Any(p => p.Items.Count == 0 && p.DeliveryFee == 0))
             throw new InvalidOperationException("No se puede cancelar un item cuando existe un cobro sin detalle por item.");
 
         var paidQuantity = payments
@@ -1619,6 +1620,13 @@ internal static class PosMapper
             ClassifyTax(item.TaxRate?.SriCode, taxableBase, taxAmt, ref base15, ref base0, ref baseExempt, ref iva15, ref ice);
         }
 
+        if (order.DeliveryFee > 0)
+        {
+            subtotal += order.DeliveryFee;
+            var deliveryBase = Math.Round(order.DeliveryFee / (1 + order.DeliveryTaxPercentage / 100), 2);
+            ClassifyTax(order.DeliveryTaxSriCode, deliveryBase, order.DeliveryFee - deliveryBase,
+                ref base15, ref base0, ref baseExempt, ref iva15, ref ice);
+        }
         order.Subtotal = subtotal;
         order.DiscountTotal = discountTotal;
         order.TaxableBase15 = base15;
@@ -1742,6 +1750,8 @@ internal static class PosMapper
             TableCode = o.Table?.Code,
             CustomerName = o.CustomerName,
             DeliveryAddress = o.DeliveryAddress,
+            DeliveryFee = o.DeliveryFee,
+            DeliveryTaxPercentage = o.DeliveryTaxPercentage,
             Notes = o.Notes,
             Subtotal = o.Subtotal,
             DiscountTotal = o.DiscountTotal,

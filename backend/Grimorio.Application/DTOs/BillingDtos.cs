@@ -323,6 +323,7 @@ public class PaymentLineDto
 
 public class OrderPaymentDto
 {
+    public decimal DeliveryFee { get; set; }
     public string? CashSessionStatus { get; set; }
     public DateTime? NoteConvertedAt { get; set; }
     public string? NoteConversionReason { get; set; }
@@ -512,6 +513,8 @@ public class AddPaymentLineDto
 
 public class AddOrderPaymentDto
 {
+    public bool DeliveryOnly { get; set; }
+    public decimal? DeliveryFee { get; set; }
     public Guid? LoyaltyMemberId { get; set; }
     public Guid IdempotencyKey { get; set; }
     public decimal OrderAmount { get; set; }

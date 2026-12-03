@@ -181,6 +181,7 @@ export default function SalesProfitability() {
         {view === 'breakdown' && <Select aria-label="Tipo de venta" allowClear placeholder="Tipo de venta" value={saleKind}
           onChange={setSaleKind} style={{ width: 210 }} options={[
             { value: 'Regular', label: 'Sin promocion registrada' },
+            { value: 'Delivery', label: 'Servicio a domicilio' },
             { value: 'Promotion', label: 'Con promocion' },
             { value: 'Unclassified', label: 'Descuento sin promocion' },
           ]} />}
@@ -206,6 +207,7 @@ export default function SalesProfitability() {
                 <Text strong style={{ overflowWrap: 'anywhere' }}>{view === 'promotions' ? item.promotionName || 'Promocion sin nombre' : item.menuItemName}</Text>
                 {view === 'breakdown' ? <Text type={item.saleKind === 'Unclassified' ? 'warning' : 'secondary'} style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
                   {item.saleKind === 'Promotion' ? item.promotionName || 'Promocion sin nombre'
+                    : item.saleKind === 'Delivery' ? 'Servicio a domicilio'
                     : item.saleKind === 'Unclassified' ? 'Descuento sin promocion registrada' : 'Sin promocion registrada'}
                 </Text> : view === 'items' && <Text type="secondary" style={{ fontSize: 12 }}>{item.categoryName}</Text>}
               </Space>

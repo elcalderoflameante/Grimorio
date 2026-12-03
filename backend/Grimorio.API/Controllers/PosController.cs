@@ -225,6 +225,16 @@ public class PosController : ControllerBase
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [Authorize(Policy = "POS.Orders.View")]
+    [HttpGet("domicilios/tarifas")]
+    public async Task<IActionResult> GetDeliveryTaxRates()
+    {
+        if (!TryGetBranchId(out var branchId)) return Unauthorized();
+        var rates = await _mediator.Send(new Grimorio.Application.Features.Billing.Queries.GetTaxRatesQuery
+        { BranchId = branchId, ActiveOnly = true });
+        return Ok(rates.Where(t => t.Percentage > 0 && t.SriCode is "2" or "4" or "8" or "10"));
+    }
+
     [Authorize(Policy = "POS.Orders.Create")]
     [HttpPost("ordenes")]
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderDto dto)
@@ -249,6 +259,8 @@ public class PosController : ControllerBase
                 TableId = dto.TableId,
                 CustomerName = dto.CustomerName,
                 DeliveryAddress = dto.DeliveryAddress,
+                DeliveryFee = dto.DeliveryFee,
+                DeliveryTaxRateId = dto.DeliveryTaxRateId,
                 Notes = dto.Notes,
                 Items = dto.Items,
             });
@@ -320,6 +332,15 @@ public class PosController : ControllerBase
         }
 
         return Ok(result);
+    }
+
+    [Authorize(Policy = "POS.Orders.Update")]
+    [HttpPut("ordenes/{id:guid}/domicilio")]
+    public async Task<IActionResult> UpdateDeliveryCharge(Guid id, [FromBody] DeliveryChargeDto dto)
+    {
+        if (!TryGetBranchId(out var branchId)) return Unauthorized();
+        try { return Ok(await _mediator.Send(new UpdateDeliveryChargeCommand(branchId, id, dto.Amount, dto.TaxRateId))); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     [Authorize(Policy = "POS.Orders.Update")]

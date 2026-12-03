@@ -327,7 +327,12 @@ export default function ExpensesList() {
               : <Text type="secondary">-</Text>,
           },
           { title: 'Proveedor', dataIndex: 'supplierName', render: (value?: string) => value || '-' },
-          { title: 'Documento', dataIndex: 'documentNumber', width: 120, render: (value?: string) => value || '-' },
+          { title: 'Documento', dataIndex: 'documentNumber', width: 120, render: (value: string | undefined, row: ExpenseDto) => (
+            <Space direction="vertical" size={0}>
+              <span>{value || '-'}</span>
+              {row.deliveryOrderId && <Tag>Domicilio #{row.deliveryOrderNumber ?? '-'}</Tag>}
+            </Space>
+          ) },
           {
             title: 'Estado',
             dataIndex: 'status',

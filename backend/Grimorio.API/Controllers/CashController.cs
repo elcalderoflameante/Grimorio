@@ -344,6 +344,8 @@ public class CashController : ControllerBase
         {
             var result = await _mediator.Send(new PayOrderCommand
             {
+                DeliveryFee = dto.DeliveryFee,
+                DeliveryOnly = dto.DeliveryOnly,
                 OrderId = orderId, BranchId = branchId, UserId = userId,
                 IdempotencyKey = dto.IdempotencyKey,
                 LoyaltyMemberId = dto.LoyaltyMemberId,

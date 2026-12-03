@@ -69,6 +69,7 @@ public class GetExpensesHandler : IRequestHandler<GetExpensesQuery, List<Expense
             Enum.TryParse<ExpenseStatus>(req.Status, true, out var status))
             query = query.Where(x => x.Status == status);
         if (req.CostCenterId.HasValue) query = query.Where(x => x.CostCenterId == req.CostCenterId.Value);
+        if (req.DeliveryOrderId.HasValue) query = query.Where(x => x.DeliveryOrderId == req.DeliveryOrderId.Value);
         if (req.ExpenseCategoryId.HasValue) query = query.Where(x => x.ExpenseCategoryId == req.ExpenseCategoryId.Value);
         if (req.CashSessionId.HasValue) query = query.Where(x => x.CashSessionId == req.CashSessionId.Value);
         if (req.FromUtc.HasValue) query = query.Where(x => x.ExpenseDate >= req.FromUtc.Value);
@@ -80,7 +81,16 @@ public class GetExpensesHandler : IRequestHandler<GetExpensesQuery, List<Expense
             .Take(req.PageSize)
             .ToListAsync(ct);
 
-        return list.Select(FinanceMapper.MapExpense).ToList();
+        var result = list.Select(FinanceMapper.MapExpense).ToList();
+        var orderIds = result.Where(e => e.DeliveryOrderId.HasValue).Select(e => e.DeliveryOrderId!.Value).Distinct().ToList();
+        if (orderIds.Count > 0)
+        {
+            var numbers = await _db.Orders.AsNoTracking().Where(o => o.BranchId == req.BranchId && orderIds.Contains(o.Id))
+                .ToDictionaryAsync(o => o.Id, o => o.Number, ct);
+            foreach (var expense in result.Where(e => e.DeliveryOrderId.HasValue))
+                expense.DeliveryOrderNumber = numbers.GetValueOrDefault(expense.DeliveryOrderId!.Value);
+        }
+        return result;
     }
 }
 
@@ -315,7 +325,7 @@ public class GetCostCenterProfitabilityHandler : IRequestHandler<GetCostCenterPr
                 GrossSales = g.Sum(x => x.GrossSales),
                 NetSales = g.Sum(x => x.NetSales),
                 FoodCost = g.Sum(x => x.TotalFoodCost),
-                TotalItems = g.Sum(x => x.Quantity),
+                TotalItems = g.Where(x => x.MenuItemId != Guid.Empty).Sum(x => x.Quantity),
                 MissingCostLines = g.Count(x => x.HasMissingCosts),
                 ConversionWarningLines = g.Count(x => x.HasConversionWarnings),
             })
