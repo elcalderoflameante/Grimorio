@@ -292,6 +292,13 @@ export const permissionApi = {
 
 // ======== EMPLOYEES ========
 export const employeeApi = {
+  getUniforms: (id: string) => apiClient.get<import('../types/employeeUniforms').EmployeeUniformHistory>(`/employees/${id}/uniforms`),
+  deliverUniforms: (id: string, data: import('../types/employeeUniforms').UniformDeliveryInput) =>
+    apiClient.post<import('../types/employeeUniforms').UniformDelivery>(`/employees/${id}/uniforms/deliveries`, data),
+  returnUniform: (id: string, itemId: string, data: import('../types/employeeUniforms').UniformReturnInput) =>
+    apiClient.post<import('../types/employeeUniforms').UniformReturn>(`/employees/${id}/uniforms/items/${itemId}/returns`, data),
+  cancelUniformDelivery: (id: string, deliveryId: string, reason: string) =>
+    apiClient.post<import('../types/employeeUniforms').UniformDelivery>(`/employees/${id}/uniforms/deliveries/${deliveryId}/cancel`, { reason }),
   getAccessOptions: () => apiClient.get<import('../types').EmployeeAccessOptionsDto>('/employees/access-options'),
   getAll: (pageNumber = 1, pageSize = 10, onlyActive = true): Promise<AxiosResponse<EmployeeDto[]>> =>
     apiClient.get<EmployeeDto[]>('/employees', { params: { pageNumber, pageSize, onlyActive } }),

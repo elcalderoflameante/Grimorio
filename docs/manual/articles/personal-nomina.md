@@ -21,6 +21,33 @@ permanece inactivo hasta elegir **Reactivar usuario** y guardar; revisa antes
 sus roles. Las sesiones anteriores no vuelven a ser validas. No se puede dar
 de baja el propio acceso desde Personal ni al ultimo administrador activo.
 
+## Uniformes entregados al empleado
+
+En **Personal > Empleados**, abre un empleado ya guardado y entra en
+**Uniformes**. El acceso de consulta requiere `RRHH.Employees.View`; registrar
+entregas, devoluciones o anulaciones requiere `RRHH.Employees.Update`.
+
+1. En **Nueva entrega**, indica la fecha y agrega las prendas con talla,
+   cantidad, estado nuevo/usado, condicion y observaciones. Marca si debe devolverlas.
+2. Guarda y revisa los totales entregados, devueltos, en poder del empleado y
+   pendientes de devolucion. Las prendas sin requisito de devolucion tambien
+   figuran en poder del empleado hasta registrar su devolucion voluntaria.
+3. Descarga el acta desde el icono de cada entrega para imprimir y firmar.
+   El PDF refleja las condiciones originales de la entrega; no es una firma digital.
+4. Para devolver, usa la accion de la prenda e indica cantidad, fecha, estado,
+   condicion y observaciones al recibirla. Se permiten devoluciones parciales;
+   el sistema impide devolver mas de lo pendiente y conserva el historial.
+
+Una entrega equivocada puede anularse con motivo mientras no tenga devoluciones;
+no se elimina el registro. Un empleado inactivo no puede recibir nuevas entregas,
+pero si devolver prendas. Al preparar su baja se muestra un aviso si hay prendas
+pendientes; ese aviso no bloquea la baja ni genera descuentos en nomina.
+
+Si se pierde la conexion al guardar, conserva este navegador y usa **Verificar /
+reintentar**. El mismo identificador evita duplicar la entrega o devolucion.
+Este control es de custodia por empleado: no modifica inventario de cocina,
+caja ni nomina, ni administra compras o existencias de un almacen de uniformes.
+
 ## Revisar el rol de pagos
 
 Entra en **Personal → Nómina → Rol de pagos** con el acceso

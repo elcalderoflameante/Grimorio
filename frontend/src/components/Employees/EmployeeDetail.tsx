@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { App as AntApp, Button, Form, Input, Select, DatePicker, Row, Col, InputNumber, Switch, Tabs, Space, Typography, Spin, Upload, Card, Divider, Table, Tag } from 'antd';
+import { App as AntApp, Alert, Button, Form, Input, Select, DatePicker, Row, Col, InputNumber, Switch, Tabs, Space, Typography, Spin, Upload, Card, Divider, Table, Tag } from 'antd';
 import { ArrowLeftOutlined, CameraOutlined, DeleteOutlined, InboxOutlined, PictureOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { UploadChangeParam, UploadFile } from 'antd/es/upload';
@@ -8,6 +8,7 @@ import { ContractType, PayrollRoleDetailType, PayrollRoleStatus, type EmployeeDt
 import { isValidEcuadorCedula, isValidEcuadorCell } from '../../utils/ecuadorValidators';
 import type { EmployeeAccessDto } from '../../types';
 import EmployeeAccessFields from './EmployeeAccessFields';
+import EmployeeUniforms from './EmployeeUniforms';
 
 interface CameraAccessError {
   name?: string;
@@ -120,6 +121,10 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const isEdit = Boolean(employeeId);
+  const [activeTab, setActiveTab] = useState('personales');
+  const [uniformPending, setUniformPending] = useState<number | null>(null);
+  const employeeActive = Form.useWatch('isActive', form);
+  const terminationDate = Form.useWatch('terminationDate', form);
 
   const loadPositions = useCallback(async () => {
     try {
@@ -136,6 +141,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
       const response = await employeeApi.getById(id);
       const employee: EmployeeDto = response.data;
       setLinkedUser(employee);
+      void employeeApi.getUniforms(id).then(result => setUniformPending(result.data.pendingReturnQuantity ?? 0)).catch(() => setUniformPending(null));
       form.setFieldsValue({
         accessAction: 'Keep',
         accessEmail: employee.email,
@@ -573,9 +579,14 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
           </Col>
         </Row>
 
+        {employeeId && (employeeActive === false || !!terminationDate) && (uniformPending ?? 0) > 0 && <Alert type="warning" showIcon
+          title={`Este empleado tiene ${uniformPending} prendas pendientes de devolucion.`} style={{ marginBottom: 16 }}
+          action={<Button onClick={() => setActiveTab('uniformes')}>Ver uniformes</Button>} />}
         <Tabs
-          defaultActiveKey="personales"
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
+            ...(employeeId ? [{ key: 'uniformes', label: 'Uniformes', children: <EmployeeUniforms key={employeeId} employeeId={employeeId} onPendingChanged={setUniformPending} /> }] : []),
             {
               key: 'personales',
               label: 'Información personal',

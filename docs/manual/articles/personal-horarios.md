@@ -11,6 +11,13 @@ requieren sus accesos, incluido `RRHH.Scheduling.View` para la planificación.
 3. Distingue rol de trabajo de rol de acceso: asignar un puesto o turno no concede
    permisos del ERP. La cuenta se gestiona en **Administración → Usuarios**.
 
+## Uniformes por empleado
+
+En la ficha del empleado guardado, abre **Uniformes** para consultar prendas
+entregadas, cantidades, tallas, estado y devoluciones. Revisa el procedimiento
+de [entregas, actas y devoluciones](/ayuda/personal-nomina).
+Este registro de custodia no altera inventario de cocina ni nomina.
+
 ## Planificar
 
 1. En **Horarios → Configuraciones** revisa áreas, roles, plantillas,

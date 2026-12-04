@@ -51,6 +51,9 @@ public class GrimorioDbContext : DbContext
     public DbSet<Branch> Branches { get; set; } = null!;
     public DbSet<Position> Positions { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
+    public DbSet<EmployeeUniformDelivery> EmployeeUniformDeliveries { get; set; } = null!;
+    public DbSet<EmployeeUniformItem> EmployeeUniformItems { get; set; } = null!;
+    public DbSet<EmployeeUniformReturn> EmployeeUniformReturns { get; set; } = null!;
     public DbSet<EmployeeShift> EmployeeShifts { get; set; } = null!;
     public DbSet<EmployeeClocking> EmployeeClockings { get; set; } = null!;
     public DbSet<EmployeeClockingBreak> EmployeeClockingBreaks { get; set; } = null!;
