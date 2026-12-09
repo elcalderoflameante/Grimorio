@@ -8,7 +8,7 @@ import type { EmployeeDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
-import { branchDateTimeUtcIso, formatBranchDateTime, formatBranchTime, toBranchDayjs } from '../../utils/branchTimeZone';
+import { branchDateTimeUtcIso, formatBranchDateTimeSeconds, formatBranchTimeSeconds, toBranchDayjs } from '../../utils/branchTimeZone';
 import './AttendanceDashboard.css';
 
 interface CorrectionValues {
@@ -36,7 +36,7 @@ const statusTag = (status: AttendanceAdminRowDto['status']) => {
 const originTag = (method: AttendanceAdminRowDto['clockInMethod']) =>
   method === 3 ? <Tag color="orange">Manual</Tag> : <Tag color="cyan">Biométrico</Tag>;
 
-const time = (value?: string) => formatBranchTime(value, '—');
+const time = (value?: string) => formatBranchTimeSeconds(value, '—');
 const duration = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 
 export const AttendanceDashboard = () => {
@@ -194,12 +194,12 @@ export const AttendanceDashboard = () => {
           <span>{statusTag(row.status)}</span>
           {screens.xl && <span>{originTag(row.clockInMethod)}</span>}
         </div> },
-        { title: 'Entrada', dataIndex: 'clockInTimeUtc', width: 64, responsive: ['lg'], className: 'attendance-nowrap', render: time },
-        { title: 'Descanso', key: 'break', width: 112, responsive: ['xl'], render: (_, row) => <div className="attendance-time-stack">
+        { title: 'Entrada', dataIndex: 'clockInTimeUtc', width: 80, responsive: ['lg'], className: 'attendance-nowrap', render: time },
+        { title: 'Descanso', key: 'break', width: 160, responsive: ['xl'], render: (_, row) => <div className="attendance-time-stack">
           <span>{time(row.breakStartedAtUtc)} / {time(row.breakEndedAtUtc)}</span>
           <Badge status={row.breakMinutes > 30 ? 'error' : 'default'} text={`${row.breakMinutes} min`} />
         </div> },
-        { title: 'Salida', dataIndex: 'clockOutTimeUtc', width: 64, responsive: ['lg'], className: 'attendance-nowrap', render: time },
+        { title: 'Salida', dataIndex: 'clockOutTimeUtc', width: 80, responsive: ['lg'], className: 'attendance-nowrap', render: time },
         { title: 'Atraso', dataIndex: 'lateMinutes', width: 64, responsive: ['xl'], render: (value: number) =>
           value > 0 ? <Tag color="red">{value} min</Tag> : '—' },
         { title: 'Jornada', key: 'duration', width: 96, responsive: ['xl'], render: (_, row) => <div className="attendance-time-stack">
@@ -222,16 +222,16 @@ export const AttendanceDashboard = () => {
             options={employees.map((employee) => ({ value: employee.id, label: `${employee.firstName} ${employee.lastName}` }))} />
         </Form.Item>
         <Form.Item name="clockIn" label="Entrada" rules={[{ required: true, message: 'Ingresa la fecha y hora de entrada' }]}>
-          <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+          <DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="breakStart" label="Inicio del descanso">
-          <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+          <DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="breakEnd" label="Fin del descanso">
-          <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+          <DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="clockOut" label="Salida">
-          <DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
+          <DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} />
         </Form.Item>
         <Form.Item name="reasonType" label="Motivo" rules={[{ required: true, message: 'Selecciona un motivo' }]}>
           <Select placeholder="Selecciona el motivo"
@@ -250,10 +250,10 @@ export const AttendanceDashboard = () => {
     <Modal title={`Corregir marcación · ${editing?.employeeName ?? ''}`} open={Boolean(editing)} footer={null}
       onCancel={() => { setEditing(undefined); form.resetFields(); }} destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={saveCorrection}>
-        <Form.Item name="clockIn" label="Entrada" rules={[{ required: true }]}><DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="breakStart" label="Inicio del descanso"><DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="breakEnd" label="Fin del descanso"><DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} /></Form.Item>
-        <Form.Item name="clockOut" label="Salida"><DatePicker showTime format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="clockIn" label="Entrada" rules={[{ required: true }]}><DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="breakStart" label="Inicio del descanso"><DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="breakEnd" label="Fin del descanso"><DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="clockOut" label="Salida"><DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} /></Form.Item>
         <Form.Item name="reason" label="Motivo de la corrección" rules={[{ required: true }, { min: 5 }, { max: 500 }]}>
           <Input.TextArea rows={3} placeholder="Explica por qué se corrige esta marcación" />
         </Form.Item>
@@ -268,7 +268,7 @@ export const AttendanceDashboard = () => {
           <Col span={12}><Typography.Text strong>Después</Typography.Text><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(JSON.parse(item.afterJson), null, 2)}</pre></Col>
         </Row>,
       }} columns={[
-        { title: 'Fecha', dataIndex: 'correctedAtUtc', render: (value: string) => formatBranchDateTime(value) },
+        { title: 'Fecha', dataIndex: 'correctedAtUtc', render: (value: string) => formatBranchDateTimeSeconds(value) },
         { title: 'Motivo', dataIndex: 'reason' },
         { title: 'Usuario', dataIndex: 'correctedByUserId', ellipsis: true },
       ]} />

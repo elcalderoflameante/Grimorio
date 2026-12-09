@@ -59,6 +59,8 @@ export default function UserList() {
     } finally { resetInFlight.current = false; setResetting(false); }
   };
   const [users, setUsers] = useState<UserDto[]>([]);
+  const [showInactive, setShowInactive] = useState(false);
+  const [page, setPage] = useState(1);
   const [roles, setRoles] = useState<RoleDto[]>([]);
   const [employees, setEmployees] = useState<UserEmployeeOptionDto[]>([]);
   const [employeesLoading, setEmployeesLoading] = useState(false);
@@ -313,7 +315,7 @@ export default function UserList() {
           </Space>
         </Form>
       </Modal>
-      <div style={{ marginBottom: 16 }}>
+      <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
         {canCreate && <Button
           type="primary"
           icon={<UserAddOutlined />}
@@ -325,15 +327,22 @@ export default function UserList() {
         >
           Nuevo Usuario
         </Button>}
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Switch aria-label="Mostrar inactivos" checked={showInactive} onChange={checked => {
+            setShowInactive(checked);
+            setPage(1);
+          }} />
+          Mostrar inactivos
+        </label>
       </div>
 
       <Table
         columns={columns}
-        dataSource={users}
+        dataSource={showInactive ? users : users.filter(user => user.isActive)}
         loading={loading}
         rowKey="id"
         scroll={{ x: 1100 }}
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
       />
 
       <Modal
