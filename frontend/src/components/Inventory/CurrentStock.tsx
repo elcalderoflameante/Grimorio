@@ -5,6 +5,7 @@ import { inventoryApi } from '../../services/api';
 import type { WarehouseStockDto, WarehouseDto, InventoryCategoryDto, ArticleType } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { formatBranchDateTime } from '../../utils/branchTimeZone';
+import './InventoryTables.css';
 
 const { Title } = Typography;
 
@@ -85,12 +86,11 @@ export default function CurrentStock() {
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Actualizar</Button>
       </div>
 
-      <Space style={{ marginBottom: 16 }} wrap>
+      <div className="inventory-filters">
         <Input.Search
           allowClear
           aria-label="Buscar por nombre"
           placeholder="Buscar por nombre"
-          style={{ width: 260, maxWidth: '100%' }}
           value={filterNombre}
           onChange={e => setFilterNombre(e.target.value)}
         />
@@ -98,7 +98,6 @@ export default function CurrentStock() {
           allowClear
           aria-label="Filtrar por tipo"
           placeholder="Filtrar por tipo"
-          style={{ width: 200 }}
           value={filterTipo}
           options={Object.entries(TIPO_LABEL).map(([value, label]) => ({ value, label }))}
           onChange={setFilterTipo}
@@ -106,25 +105,27 @@ export default function CurrentStock() {
         <Select
           allowClear
           placeholder="Filtrar por bodega"
-          style={{ width: 200 }}
+          aria-label="Filtrar por bodega"
           options={bodegas.map(b => ({ label: b.name, value: b.id }))}
           onChange={setFilterBodega}
         />
         <Select
           allowClear
           placeholder="Filtrar por categoría"
-          style={{ width: 200 }}
+          aria-label="Filtrar por categoria"
           options={categorias.map(c => ({ label: c.name, value: c.id }))}
           onChange={setFilterCategoria}
         />
         <Checkbox checked={lowStockOnly} onChange={e => setLowStockOnly(e.target.checked)}>
           Solo bajo stock
         </Checkbox>
-      </Space>
+      </div>
 
       <Table
+        className="inventory-table"
         dataSource={filteredStock}
-        scroll={{ x: 1100 }}
+        tableLayout="fixed"
+        scroll={{ x: 900 }}
         rowKey={r => `${r.articleId}-${r.warehouseId}`}
         loading={loading}
         size="small"
@@ -134,21 +135,22 @@ export default function CurrentStock() {
           {
             title: 'Artículo', key: 'articulo',
             render: (_: unknown, s: WarehouseStockDto) => (
-              <Space>
+              <div>
+                <span className="inventory-item-name">
                 {s.lowStock && <WarningOutlined style={{ color: '#ff4d4f' }} />}
-                <span>{s.articleName}</span>
-                {s.internalCode && <Tag>{s.internalCode}</Tag>}
-              </Space>
+                {s.articleName}
+                </span>
+                <div className="inventory-item-meta">
+                  <Tag color={TIPO_COLOR[s.type]}>{TIPO_LABEL[s.type] ?? s.type}</Tag>
+                  {s.categoryName && <Typography.Text type="secondary">{s.categoryName}</Typography.Text>}
+                  {s.internalCode && <Typography.Text type="secondary">{s.internalCode}</Typography.Text>}
+                </div>
+              </div>
             ),
           },
+          { title: 'Bodega', dataIndex: 'warehouseName', key: 'warehouseName', width: 110 },
           {
-            title: 'Tipo', dataIndex: 'type', key: 'tipo',
-            render: (v: ArticleType) => <Tag color={TIPO_COLOR[v]}>{TIPO_LABEL[v] ?? v}</Tag>,
-          },
-          { title: 'Categoría', dataIndex: 'categoryName', key: 'categoryName' },
-          { title: 'Bodega', dataIndex: 'warehouseName', key: 'warehouseName' },
-          {
-            title: 'Stock fisico', key: 'cantidad',
+            title: 'Stock fisico', key: 'cantidad', width: 110, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, s: WarehouseStockDto) => (
               <Badge
                 status={s.lowStock ? 'error' : 'success'}
@@ -157,14 +159,14 @@ export default function CurrentStock() {
             ),
           },
           {
-            title: 'Reservado', key: 'reservedQuantity',
+            title: 'Reservado', key: 'reservedQuantity', width: 100, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, s: WarehouseStockDto) =>
               s.reservedQuantity > 0
                 ? <Tag color="processing">{formatQuantity(s.reservedQuantity, s.unitSymbol)}</Tag>
                 : <Typography.Text type="secondary">0 {s.unitSymbol}</Typography.Text>,
           },
           {
-            title: 'Disponible', key: 'availableQuantity',
+            title: 'Disponible', key: 'availableQuantity', width: 110, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, s: WarehouseStockDto) => (
               <Badge
                 status={s.lowStock ? 'error' : 'success'}
@@ -173,11 +175,12 @@ export default function CurrentStock() {
             ),
           },
           {
-            title: 'Stock mín.', key: 'stockMin',
+            title: 'Stock mín.', key: 'stockMin', width: 100, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, s: WarehouseStockDto) => formatQuantity(s.minStock, s.unitSymbol),
           },
           {
             title: 'Última actualización', dataIndex: 'lastUpdatedAt', key: 'lastUpdatedAt',
+            width: 136,
             render: (v: string) => formatBranchDateTime(v),
           },
         ]}

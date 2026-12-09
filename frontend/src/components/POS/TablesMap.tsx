@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Card, Empty, Spin, Tag, Tooltip } from 'antd';
-import { PlusOutlined, ReloadOutlined, UserOutlined } from '@ant-design/icons';
+import { Alert, Button, Empty, Spin, Tooltip, theme } from 'antd';
+import { CheckCircleOutlined, ClockCircleOutlined, FormOutlined, PlusOutlined, ReloadOutlined, UserOutlined } from '@ant-design/icons';
 import { tableServiceApi } from '../../services/api';
 import type { RestaurantTableDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { compareTablesByNumber } from '../../utils/tableOrdering';
 import { useAuth } from '../../context/useAuth';
 import { subscribeTableMap } from '../../services/tableMapRealtime';
+import './TablesMap.css';
 
 interface Props {
   branchId: string;
@@ -23,6 +24,7 @@ const getAreaLabel = (area?: string | null) => area?.trim() || 'General';
 
 export default function TablesMap({ branchId, onSelectTable, refreshKey }: Props) {
   const { token } = useAuth();
+  const { token: colors } = theme.useToken();
   const [snapshot, setSnapshot] = useState<{ branchId: string; tables: RestaurantTableDto[] }>();
   const tables = useMemo(() => snapshot?.branchId === branchId ? snapshot.tables : [], [snapshot, branchId]);
   const [loading, setLoading] = useState(true);
@@ -116,8 +118,8 @@ export default function TablesMap({ branchId, onSelectTable, refreshKey }: Props
   }, [tables]);
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+    <div className="tables-map">
+      <div className="tables-map-toolbar">
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => setReloadKey(key => key + 1)} size="small">Actualizar</Button>
       </div>
       {error && <Alert type="warning" showIcon title="No se pudo actualizar el mapa de mesas"
@@ -128,17 +130,15 @@ export default function TablesMap({ branchId, onSelectTable, refreshKey }: Props
         </Empty> : null}
 
       {areaGroups.map(group => (
-        <div key={group.area} style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#666', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0 }}>
+        <section key={group.area} className="tables-map-area" aria-label={`Mesas de ${group.area}`}>
+          <h3 className="tables-map-heading" style={{ color: colors.colorTextSecondary }}>
             Área: {group.area}
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+          </h3>
+          <div className="tables-map-grid">
             {group.tables.map(table => {
               const occupied = table.currentStatus === 'Occupied';
               const draft = table.currentStatus === 'Draft';
-              const borderColor = occupied ? '#ff4d4f' : draft ? '#faad14' : '#52c41a';
-              const background = occupied ? '#fff1f0' : draft ? '#fffbe6' : '#f6ffed';
-              const tagColor = occupied ? 'error' : draft ? 'warning' : 'success';
+              const status = occupied ? 'occupied' : draft ? 'draft' : 'free';
               const statusLabel = occupied ? 'Ocupada' : draft ? 'Borrador' : 'Libre';
               const orderStartedAt = table.currentOrderStartedAt;
               const showOrderInfo = (occupied || draft) && !!orderStartedAt;
@@ -146,56 +146,44 @@ export default function TablesMap({ branchId, onSelectTable, refreshKey }: Props
               const pending = formatCurrency(table.pendingPaymentTotal ?? 0);
               return (
                 <Tooltip key={table.id} title={`${group.area} · ${table.capacity} personas`}>
-                  <Card
-                    hoverable
-                    size="small"
+                  <button
+                    type="button"
+                    className="tables-map-tile"
+                    data-status={status}
+                    aria-label={`Mesa ${table.code}, ${statusLabel}, ${table.capacity} personas${showOrderInfo ? `, ${elapsed}, pendiente ${pending}` : ''}${table.currentOrderWaiterName ? `, ${table.currentOrderWaiterName}` : ''}`}
                     onClick={() => onSelectTable(table)}
                     style={{
-                      width: 150,
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      borderColor,
-                      background,
+                      color: colors.colorText,
                     }}
-                    styles={{ body: { padding: '12px 8px' } }}
                   >
-                    <div style={{ fontSize: 18, fontWeight: 700 }}>Mesa {table.code}</div>
+                    <span className="tables-map-tile-header">
+                      <strong className="tables-map-name">Mesa {table.code}</strong>
+                      <span className="tables-map-status">
+                        {occupied ? <ClockCircleOutlined aria-hidden /> : draft ? <FormOutlined aria-hidden /> : <CheckCircleOutlined aria-hidden />}
+                        {statusLabel}
+                      </span>
+                    </span>
                     {(occupied || draft) && table.currentOrderWaiterName && (
-                      <div style={{ fontSize: 12, color: '#595959', marginTop: 4, overflowWrap: 'anywhere' }}>
+                      <span className="tables-map-waiter" style={{ color: colors.colorTextSecondary }}>
                         <UserOutlined aria-hidden style={{ marginRight: 4 }} />
                         {table.currentOrderWaiterName}
-                      </div>
+                      </span>
                     )}
                     {!occupied && !draft && (
-                      <div style={{ fontSize: 12, color: '#666', marginBottom: 6 }}>{table.capacity} personas</div>
-                    )}
-                    {!occupied && (
-                      <Tag color={tagColor} style={{ fontSize: 11 }}>
-                        {statusLabel}
-                      </Tag>
+                      <span className="tables-map-capacity" style={{ color: colors.colorTextSecondary }}>{table.capacity} personas</span>
                     )}
                     {showOrderInfo && (
-                      <div style={{ marginTop: 8, display: 'grid', gap: 4 }}>
-                        <div style={{ fontSize: 12, color: '#595959', lineHeight: 1.2 }}>
-                          Tiempo: <strong>{elapsed}</strong>
-                        </div>
-                        <div style={{ fontSize: 12, color: '#262626', lineHeight: 1.2 }}>
-                          Pendiente: <strong>{pending}</strong>
-                        </div>
-                      </div>
+                      <span className="tables-map-order-info">
+                        <span style={{ color: colors.colorTextSecondary }}>Tiempo: <strong>{elapsed}</strong></span>
+                        <span>Pendiente: <strong>{pending}</strong></span>
+                      </span>
                     )}
-                    {(occupied || draft) && (
-                      <Badge
-                        count="●"
-                        style={{ background: 'transparent', color: borderColor, boxShadow: 'none', fontSize: 10 }}
-                      />
-                    )}
-                  </Card>
+                  </button>
                 </Tooltip>
               );
             })}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   );

@@ -1,0 +1,120 @@
+.tables-map-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 12px;
+}
+
+.tables-map-area {
+  margin-block-end: 24px;
+}
+
+.tables-map-heading {
+  margin-block: 0 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tables-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+
+.tables-map-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-inline-size: 0;
+  min-block-size: 128px;
+  padding: 14px;
+  border: 1px solid var(--table-status-color);
+  border-inline-start-width: 4px;
+  background: var(--table-status-background);
+  border-radius: 8px;
+  font: inherit;
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tables-map-tile:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.tables-map-tile:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.tables-map-tile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.tables-map-name {
+  font-size: 1rem;
+}
+
+.tables-map-tile[data-status='free'] {
+  --table-status-color: #28743b;
+  --table-status-background: #f2fbf3;
+  --table-status-label-background: #dceddf;
+}
+
+.tables-map-tile[data-status='occupied'] {
+  --table-status-color: #b42318;
+  --table-status-background: #fff1f0;
+  --table-status-label-background: #fce0dc;
+}
+
+.tables-map-tile[data-status='draft'] {
+  --table-status-color: #8a5700;
+  --table-status-background: #fff9e8;
+  --table-status-label-background: #ffedb8;
+}
+
+.tables-map-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--table-status-label-background);
+  color: var(--table-status-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tables-map-waiter,
+.tables-map-capacity,
+.tables-map-order-info {
+  font-size: 0.8125rem;
+}
+
+.tables-map-order-info {
+  display: grid;
+  gap: 2px;
+  margin-block-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .tables-map-toolbar .ant-btn {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .tables-map-tile {
+    border-color: ButtonText;
+  }
+}

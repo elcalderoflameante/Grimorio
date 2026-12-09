@@ -29,6 +29,7 @@ import { formatError } from '../../utils/errorHandler';
 import { branchDateRangeToUtcIso, formatBranchDateTime } from '../../utils/branchTimeZone';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+import './InventoryTables.css';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -80,12 +81,6 @@ const renderStockBalance = (value: number | null | undefined, movement: StockMov
   value == null ? '-' : <Text type={value < 0 ? 'danger' : undefined} style={{ whiteSpace: 'nowrap' }}>
     {value.toLocaleString('es-EC', { maximumFractionDigits: 4 })} {movement.baseUnitSymbol}
   </Text>;
-
-const renderEllipsis = (value: string | null | undefined) => value ? (
-  <Tooltip title={value}>
-    <Text ellipsis style={{ display: 'block' }}>{value}</Text>
-  </Tooltip>
-) : '-';
 
 const formatMovementQuantity = (value: number, unit: string, type: MovementType) =>
   `${SALIDAS.has(type) ? '-' : '+'}${Math.abs(value).toLocaleString('es-EC', { maximumFractionDigits: 4 })} ${unit}`;
@@ -196,7 +191,7 @@ export default function StockMovements() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div className="inventory-toolbar">
         <Title level={5} style={{ margin: 0 }}>Movimientos de Stock</Title>
         {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal(true)}>
@@ -205,11 +200,11 @@ export default function StockMovements() {
         )}
       </div>
 
-      <Space style={{ marginBottom: 16 }} wrap>
+      <div className="inventory-filters">
         <Select
           allowClear
           placeholder="Articulo"
-          style={{ width: 200 }}
+          aria-label="Filtrar por articulo"
           options={articulos.map(a => ({ label: a.name, value: a.id }))}
           onChange={setFilterArticulo}
           showSearch
@@ -218,14 +213,14 @@ export default function StockMovements() {
         <Select
           allowClear
           placeholder="Bodega"
-          style={{ width: 160 }}
+          aria-label="Filtrar por bodega"
           options={bodegas.map(b => ({ label: b.name, value: b.id }))}
           onChange={setFilterBodega}
         />
         <Select
           allowClear
           placeholder="Tipo"
-          style={{ width: 180 }}
+          aria-label="Filtrar por tipo"
           options={TIPO_FILTER_OPTIONS}
           onChange={v => setFilterTipo(v as MovementType)}
         />
@@ -235,16 +230,17 @@ export default function StockMovements() {
             setFilterRango(range.from && range.to ? [range.from, range.to] : undefined);
           }}
         />
-      </Space>
+      </div>
 
       <Table
+        className="inventory-table"
         dataSource={movimientos}
         expandable={{ expandedRowRender: movement => <StockMovementTrace movementId={movement.id} /> }}
         rowKey="id"
         loading={loading}
         size="small"
         tableLayout="fixed"
-        scroll={{ x: 1200 }}
+        scroll={{ x: 980 }}
         pagination={{ defaultPageSize: 30, showSizeChanger: true, pageSizeOptions: ['10', '30', '50', '100'] }}
         columns={[
           {
@@ -252,36 +248,31 @@ export default function StockMovements() {
             dataIndex: 'movedAt',
             key: 'fecha',
             render: (v: string) => formatBranchDateTime(v),
-            width: 112,
+            width: 104,
           },
           {
             title: 'Articulo',
             dataIndex: 'articleName',
             key: 'articulo',
-            width: 170,
-            render: renderEllipsis,
-          },
-          {
-            title: 'Bodega',
-            dataIndex: 'warehouseName',
-            key: 'bodega',
-            width: 105,
-            render: renderEllipsis,
+            render: (_: unknown, m: StockMovementDto) => <div>
+              <span className="inventory-item-name">{m.articleName}</span>
+              <Text type="secondary" className="inventory-detail">Bodega: {m.warehouseName}</Text>
+            </div>,
           },
           {
             title: 'Tipo',
             dataIndex: 'type',
             key: 'tipo',
             render: (v: MovementType) => <Tag color={tipoColor(v)}>{TIPO_LABELS.get(v) ?? v}</Tag>,
-            width: 132,
+            width: 118,
           },
           {
             title: <Tooltip title="Existencia anterior y resultante en la unidad base del articulo y en esta bodega.">Stock</Tooltip>,
             key: 'stock',
             align: 'right',
-            width: 165,
+            width: 144,
             render: (_: unknown, m: StockMovementDto) => (
-              <Space size={4} style={{ whiteSpace: 'nowrap' }}>
+              <Space wrap size={4} className="inventory-quantity">
                 {renderStockBalance(m.stockBefore, m)}
                 <Text type="secondary">→</Text>
                 {renderStockBalance(m.stockAfter, m)}
@@ -292,7 +283,8 @@ export default function StockMovements() {
             title: <Tooltip title="Cantidad registrada y su equivalencia en la unidad base.">Movimiento</Tooltip>,
             key: 'cantidad',
             align: 'right',
-            width: 145,
+            width: 110,
+            className: 'inventory-quantity',
             render: (_: unknown, m: StockMovementDto) => {
               const quantity = formatMovementQuantity(m.quantity, m.unitSymbol, m.type);
               const baseQuantity = formatMovementQuantity(m.baseQuantity, m.baseUnitSymbol, m.type);
@@ -309,7 +301,8 @@ export default function StockMovements() {
             title: 'Costo',
             key: 'costo',
             align: 'right',
-            width: 125,
+            width: 120,
+            className: 'inventory-quantity',
             render: (_: unknown, m: StockMovementDto) => {
               const hasUnitCost = m.unitCost !== undefined && m.unitCost !== null;
               const hasTotalCost = m.totalCost !== undefined && m.totalCost !== null;
@@ -325,18 +318,14 @@ export default function StockMovements() {
             },
           },
           {
-            title: 'Referencia',
+            title: 'Referencia / observación',
             dataIndex: 'reference',
             key: 'referencia',
-            width: 135,
-            render: renderEllipsis,
-          },
-          {
-            title: 'Observacion',
-            dataIndex: 'notes',
-            key: 'observacion',
-            width: 145,
-            render: renderEllipsis,
+            width: 160,
+            render: (_: unknown, m: StockMovementDto) => <div>
+              <span>{m.reference || '-'}</span>
+              {m.notes && <Text type="secondary" className="inventory-detail">{m.notes}</Text>}
+            </div>,
           },
         ]}
       />

@@ -938,8 +938,8 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
       <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
         Selecciona los ítems de este cobro:
       </Text>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px 4px', color: '#8c8c8c', fontSize: 11 }}>
-        <span style={{ width: 16 }} />
+      <div className="payment-item-head" style={{ color: '#8c8c8c', fontSize: 11 }}>
+        <span />
         <span style={{ flex: 1, minWidth: 0 }}>Plato</span>
         <span style={{ width: 68, textAlign: 'right' }}>P. unit.</span>
         <span style={{ width: 60, textAlign: 'right' }}>Cant.</span>
@@ -958,8 +958,7 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
           .join(', ');
         const itemLabel = optionNames ? `${item.itemName} (${optionNames})` : item.itemName;
         return (
-          <div key={item.id} style={{
-            display: 'flex', alignItems: 'center', gap: 8,
+          <div key={item.id} className="payment-item-row" style={{
             padding: '6px 8px', marginBottom: 4, borderRadius: 6,
             background: selected ? '#e6f4ff' : fullyAssignedElsewhere ? '#fff2e8' : reservedQty > 0 ? '#fffbe6' : '#fafafa',
             border: `1px solid ${selected ? '#91caff' : fullyAssignedElsewhere ? '#ffbb96' : reservedQty > 0 ? '#ffe58f' : '#f0f0f0'}`,
@@ -978,24 +977,25 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
               }))}
             />
             <Tooltip title={reservedQty > 0 ? `${itemLabel} · ${reservedQty} en otros clientes` : itemLabel}>
-              <Text ellipsis style={{ flex: 1, minWidth: 0, fontSize: 13, color: reservedQty > 0 ? '#873800' : undefined }}>
+              <Text className="payment-item-name" style={{ fontSize: 13, color: reservedQty > 0 ? '#873800' : undefined }}>
                 {itemLabel}
               </Text>
             </Tooltip>
-            <Text type="secondary" style={{ width: 68, textAlign: 'right', fontSize: 12, whiteSpace: 'nowrap' }}>
+            <Text className="payment-item-unit" type="secondary" style={{ textAlign: 'right', fontSize: 12, whiteSpace: 'nowrap' }}>
               ${paymentUnitTotal.toFixed(2)}
             </Text>
             {row.checked && pendingQty > 0 ? (
               <InputNumber
+                className="payment-item-quantity"
                 aria-label={`Cantidad de ${item.itemName}`}
                 precision={0}
-                size="small" min={1} max={pendingQty} value={selectedQty} style={{ width: 60 }}
+                size="small" min={1} max={pendingQty} value={selectedQty}
                 onChange={v => setSplitRows(prev => ({ ...prev, [item.id]: { ...prev[item.id], qty: Math.max(1, Math.min(Math.floor(v ?? 1), pendingQty)) } }))}
               />
             ) : (
-              <Text type="secondary" style={{ width: 60, textAlign: 'right', fontSize: 12 }}>×{pendingQty}</Text>
+              <Text className="payment-item-quantity" type="secondary" style={{ textAlign: 'right', fontSize: 12 }}>×{pendingQty}</Text>
             )}
-            <Text strong style={{ width: 64, textAlign: 'right', fontSize: 13, whiteSpace: 'nowrap' }}>
+            <Text className="payment-item-total" strong style={{ textAlign: 'right', fontSize: 13, whiteSpace: 'nowrap' }}>
               ${getSelectedPaymentTotal(item, row.checked ? selectedQty : pendingQty).toFixed(2)}
             </Text>
           </div>
@@ -1535,10 +1535,13 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
         closable={!paying}
         keyboard={!paying}
         maskClosable={!paying}
-        footer={null}
+        footer={(pendingPayment || (!order.paidAt && (payTab !== 'split' || !activeClient?.payment))) ? <Button
+          type="primary" block size="large" loading={paying}
+          disabled={paymentStorageError || refreshingPayments || (!pendingPayment && !canPay)} onClick={handlePay} icon={<DollarOutlined />}
+        >
+          {pendingPayment ? 'Verificar / reintentar cobro' : `Confirmar cobro $${targetAmount.toFixed(2)}`}
+        </Button> : null}
         width={640}
-        style={{ top: 24 }}
-        styles={{ body: { maxHeight: 'calc(100dvh - 150px)', overflowY: 'auto', overflowX: 'hidden' } }}
         destroyOnHidden
       >
         <Space wrap style={{ marginBottom: 12 }}>
@@ -1597,14 +1600,6 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
         />}
         </div>
 
-        <Divider style={{ margin: '12px 0' }} />
-
-        {(pendingPayment || (!order.paidAt && (payTab !== 'split' || !activeClient?.payment))) && <Button
-          type="primary" block size="large" loading={paying}
-          disabled={paymentStorageError || refreshingPayments || (!pendingPayment && !canPay)} onClick={handlePay} icon={<DollarOutlined />}
-        >
-          {pendingPayment ? 'Verificar / reintentar cobro' : `Confirmar cobro $${targetAmount.toFixed(2)}`}
-        </Button>}
       </Modal>
 
       {/* Observation modal */}

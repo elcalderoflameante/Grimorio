@@ -1,0 +1,80 @@
+.inventory-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+
+.inventory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+
+.inventory-filters > .ant-select {
+  flex: 1 1 180px;
+  min-inline-size: 0;
+}
+
+.inventory-filters > .ant-input-search {
+  flex: 1 1 240px;
+  min-inline-size: 0;
+}
+
+.inventory-filters > .ant-picker {
+  flex: 1 1 280px;
+  min-inline-size: 0;
+}
+
+.inventory-table .ant-table-cell {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.inventory-table .ant-table-thead > tr > th {
+  line-height: 1.4;
+}
+
+.inventory-table .ant-tag {
+  max-inline-size: 100%;
+  margin-inline-end: 0;
+  white-space: normal;
+}
+
+.inventory-item-name {
+  display: block;
+  min-inline-size: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.inventory-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-block-start: 4px;
+  font-size: 0.75rem;
+}
+
+.inventory-table .inventory-quantity {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.inventory-detail {
+  display: block;
+  margin-block-start: 4px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.inventory-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}

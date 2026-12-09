@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { App as AntApp, Table, Button, Modal, Form, Input, InputNumber, Select, Switch,
-  Popconfirm, Space, Typography, Tag, Badge, Row, Col } from 'antd';
+  Popconfirm, Typography, Tag, Badge, Row, Col, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, WarningOutlined, ReloadOutlined } from '@ant-design/icons';
 import { inventoryApi } from '../../services/api';
 import type {
@@ -11,6 +11,7 @@ import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
 import ArticleMenuUsage from './ArticleMenuUsage';
+import './InventoryTables.css';
 
 const { Title } = Typography;
 
@@ -174,7 +175,7 @@ export default function ArticlesList() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="inventory-toolbar">
         <Title level={5} style={{ margin: 0 }}>Artículos</Title>
         {canManage && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
@@ -183,41 +184,43 @@ export default function ArticlesList() {
         )}
       </div>
 
-      <Space style={{ marginBottom: 16 }} wrap>
+      <div className="inventory-filters">
         <Input.Search
           allowClear
           placeholder="Buscar por nombre"
-          style={{ width: 260 }}
+          aria-label="Buscar por nombre"
           value={filterNombre}
           onChange={(e) => setFilterNombre(e.target.value)}
         />
         <Select
           allowClear
           placeholder="Filtrar por bodega"
-          style={{ width: 200 }}
+          aria-label="Filtrar por bodega"
           options={bodegas.map(b => ({ label: b.name, value: b.id }))}
           onChange={setFilterBodega}
         />
         <Select
           allowClear
           placeholder="Filtrar por categoría"
-          style={{ width: 200 }}
+          aria-label="Filtrar por categoria"
           options={categorias.map(c => ({ label: c.name, value: c.id }))}
           onChange={setFilterCategoria}
         />
         <Select
           allowClear
           placeholder="Filtrar por tipo"
-          style={{ width: 200 }}
+          aria-label="Filtrar por tipo"
           options={TIPO_OPTIONS}
           onChange={setFilterTipo}
         />
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Actualizar</Button>
-      </Space>
+      </div>
 
       <Table
+        className="inventory-table"
         dataSource={filteredArticulos}
-        scroll={{ x: 1000 }}
+        tableLayout="fixed"
+        scroll={{ x: 800 }}
         rowKey="id"
         loading={loading}
         size="small"
@@ -226,40 +229,44 @@ export default function ArticlesList() {
           {
             title: 'Nombre', key: 'nombre',
             render: (_: unknown, a: InventoryArticleDto) => (
-              <Space>
+              <div>
+                <span className="inventory-item-name">
                 {a.lowStock && <WarningOutlined style={{ color: '#faad14' }} />}
                 {a.name}
+                </span>
+                <div className="inventory-item-meta">
+                {a.internalCode && <Typography.Text type="secondary">{a.internalCode}</Typography.Text>}
                 {!a.isActive && <Tag>Inactivo</Tag>}
                 {a.allowNegativeStock && <Tag color="gold">Negativos permitidos</Tag>}
-              </Space>
+                </div>
+              </div>
             ),
           },
-          { title: 'Código', dataIndex: 'internalCode', key: 'internalCode' },
           {
-            title: 'Tipo', dataIndex: 'type', key: 'tipo',
+            title: 'Tipo', dataIndex: 'type', key: 'tipo', width: 140,
             render: (v: ArticleType) => <Tag color={TIPO_COLOR[v]}>{TIPO_LABEL[v] ?? v}</Tag>,
           },
-          { title: 'Categoría', dataIndex: 'categoryName', key: 'categoryName' },
+          { title: 'Categoría', dataIndex: 'categoryName', key: 'categoryName', width: 120 },
           {
-            title: 'Stock', key: 'stock',
+            title: 'Stock', key: 'stock', width: 110, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, a: InventoryArticleDto) => renderStock(a),
           },
           {
-            title: 'Stock mín.', key: 'stockMin',
+            title: 'Stock mín.', key: 'stockMin', width: 100, align: 'right', className: 'inventory-quantity',
             render: (_: unknown, a: InventoryArticleDto) => `${a.minStock} ${a.baseUnitSymbol}`,
           },
           {
-            title: 'Acciones', key: 'acciones', width: canManage ? 140 : 60,
+            title: 'Acciones', key: 'acciones', width: canManage ? 112 : 60, fixed: 'right',
             render: (_: unknown, a: InventoryArticleDto) => (
-              <Space>
+              <div className="inventory-actions">
                 <ArticleMenuUsage articleId={a.id} articleName={a.name} />
                 {canManage && <>
-                <Button size="small" icon={<EditOutlined />} onClick={() => openModal(a)} />
+                <Tooltip title="Editar articulo"><Button size="small" aria-label={`Editar ${a.name}`} icon={<EditOutlined />} onClick={() => openModal(a)} /></Tooltip>
                 <Popconfirm title="¿Eliminar?" onConfirm={() => remove(a.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />} />
+                  <Tooltip title="Eliminar articulo"><Button size="small" danger aria-label={`Eliminar ${a.name}`} icon={<DeleteOutlined />} /></Tooltip>
                 </Popconfirm>
                 </>}
-              </Space>
+              </div>
             ),
           },
         ]}

@@ -1,3 +1,33 @@
+.order-payment-modal {
+  top: 24px;
+  padding-block-end: 24px;
+}
+
+.order-payment-modal .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  max-block-size: calc(100vh - 48px);
+  max-block-size: calc(100dvh - 48px);
+}
+
+.order-payment-modal .ant-modal-header,
+.order-payment-modal .ant-modal-footer {
+  flex-shrink: 0;
+}
+
+.order-payment-modal .ant-modal-body {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 130px 16px;
+}
+
+.order-payment-modal .ant-modal-footer {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--ant-color-border-secondary, rgba(88, 62, 35, 0.16));
+}
+
 .order-payment-title {
   display: flex;
   align-items: center;
@@ -8,6 +38,7 @@
 
 .order-payment-title > .ant-space {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .order-payment-balance {
@@ -42,4 +73,74 @@
 .client-payment-summary output {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.payment-item-row,
+.payment-item-head {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 68px 60px 64px;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-item-head {
+  padding: 0 8px 4px;
+}
+
+.payment-item-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.payment-item-row .payment-item-quantity {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+@media (max-width: 575px) {
+  .order-payment-modal {
+    top: 8px;
+    padding-block-end: 8px;
+  }
+
+  .order-payment-modal .ant-modal-container {
+    max-block-size: calc(100vh - 16px);
+    max-block-size: calc(100dvh - 16px);
+    padding: 16px;
+  }
+
+  .order-payment-title {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .order-payment-balance {
+    margin-inline-start: auto;
+  }
+
+  .payment-item-head {
+    display: none;
+  }
+
+  .payment-item-row {
+    grid-template-columns: 18px minmax(0, 1fr) 60px 64px;
+    grid-template-areas: 'check name name name' '. unit quantity total';
+    row-gap: 6px;
+  }
+
+  .payment-item-row > .ant-checkbox-wrapper { grid-area: check; }
+  .payment-item-name { grid-area: name; }
+  .payment-item-unit { grid-area: unit; }
+  .payment-item-quantity { grid-area: quantity; }
+  .payment-item-total { grid-area: total; }
+}
+
+@media (pointer: coarse) {
+  .order-payment-modal .ant-btn-icon-only,
+  .order-payment-modal .ant-tabs-tab {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
