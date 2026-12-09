@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import '../Personal/Personal.css';
 import { Tabs } from 'antd';
 import { SettingOutlined, AppstoreOutlined, TeamOutlined, ClockCircleOutlined, CalendarOutlined } from '@ant-design/icons';
 import {
@@ -66,6 +67,7 @@ export const SchedulingSettings: React.FC<SchedulingSettingsProps> = ({ branchId
 
   return (
     <Tabs
+      className="personal-settings"
       activeKey={activeTab}
       onChange={setActiveTab}
       items={tabs}

@@ -178,6 +178,7 @@ export const WorkAreaList = ({ branchId }: WorkAreaListProps) => {
       />
 
       <Modal
+        className="personal-modal"
         title={editingArea ? 'Editar Área' : 'Nueva Área'}
         open={modalVisible}
         onOk={() => form.submit()}

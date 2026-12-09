@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { App as AntApp, Table, Button, Space, Modal, Form, Input, Switch, Popconfirm } from 'antd';
+import { App as AntApp, Table, Button, Modal, Form, Input, Switch, Popconfirm, Grid, Descriptions, Tag, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { positionApi } from '../../services/api';
 import type { PositionDto, CreatePositionDto, UpdatePositionDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
+import '../Personal/Personal.css';
 
 interface PositionFormValues {
   name: string;
@@ -28,9 +29,12 @@ const extractPositionItems = (value: unknown): PositionDto[] => {
 };
 
 export default function PositionList() {
+  const screens = Grid.useBreakpoint();
   const { message } = AntApp.useApp();
 
   const [positions, setPositions] = useState<PositionDto[]>([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -110,43 +114,47 @@ export default function PositionList() {
       title: 'Nombre',
       dataIndex: 'name',
       key: 'name',
+      className: 'personal-name',
     },
     {
       title: 'Descripción',
       dataIndex: 'description',
       key: 'description',
+      responsive: ['lg'],
     },
     {
       title: 'Activa',
       dataIndex: 'isActive',
       key: 'isActive',
-      render: (isActive: boolean) => isActive ? '✓' : '✗',
+      width: 94, responsive: ['lg'],
+      render: (isActive: boolean) => <Tag color={isActive ? 'success' : 'default'}>{isActive ? 'Activa' : 'Inactiva'}</Tag>,
     },
     {
       title: 'Acciones',
       key: 'actions',
+      width: 112, fixed: 'right',
       render: (_, record) => (
-        <Space>
-          <Button
+        <div className="personal-actions">
+          <Tooltip title="Editar posicion"><Button aria-label={`Editar posicion ${record.name}`}
             icon={<EditOutlined />}
             onClick={() => handleEdit(record)}
-          />
+          /></Tooltip>
           <Popconfirm
             title="¿Eliminar posición?"
             onConfirm={() => handleDelete(record.id)}
             okText="Sí"
             cancelText="No"
           >
-            <Button icon={<DeleteOutlined />} danger />
+            <Tooltip title="Eliminar posicion"><Button aria-label={`Eliminar posicion ${record.name}`} icon={<DeleteOutlined />} danger /></Tooltip>
           </Popconfirm>
-        </Space>
+        </div>
       ),
     },
   ];
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
+      <div className="personal-toolbar">
         <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -158,18 +166,26 @@ export default function PositionList() {
         >
           Nueva Posición
         </Button>
+        <Input.Search aria-label="Buscar posiciones" placeholder="Nombre o descripcion" value={search} allowClear
+          onChange={event => { setSearch(event.target.value); setPage(1); }} />
       </div>
 
       <Table
+        className="personal-table" size="small" tableLayout="fixed"
+        expandable={screens.lg ? undefined : { columnWidth: 28, expandedRowRender: position => <Descriptions size="small" column={1} items={[
+          { key: 'description', label: 'Descripcion', children: position.description },
+          { key: 'active', label: 'Estado', children: position.isActive ? 'Activa' : 'Inactiva' },
+        ]} /> }}
         columns={columns}
-        dataSource={positions}
+        dataSource={positions.filter(position => `${position.name} ${position.description}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))}
         loading={loading}
         rowKey="id"
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
       />
 
       {/* Modal crear/editar */}
       <Modal
+        className="personal-modal"
         title={editingId ? 'Editar Posición' : 'Nueva Posición'}
         open={modalVisible}
         onOk={() => form.submit()}

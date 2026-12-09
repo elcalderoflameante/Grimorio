@@ -152,6 +152,7 @@ export const WorkRoleList = ({ branchId }: WorkRoleListProps) => {
       />
 
       <Modal
+        className="personal-modal"
         title={editingRole ? 'Editar Rol' : 'Nuevo Rol'}
         open={modalVisible}
         onOk={() => form.submit()}

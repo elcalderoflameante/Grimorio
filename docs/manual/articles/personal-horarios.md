@@ -6,6 +6,12 @@ requieren sus accesos, incluido `RRHH.Scheduling.View` para la planificación.
 
 ## Preparar las personas
 
+En **Empleados**, busca por nombre completo, cedula o correo. La busqueda se
+realiza en toda la sucursal, no solo en la pagina visible. La tabla muestra
+activos inicialmente; **Mostrar inactivos** incluye tambien los inactivos.
+En movil, despliega una fila para ver cedula, posicion y usuario vinculado.
+La ficha conserva el encabezado y las acciones al recorrer el formulario.
+
 1. Busca la ficha existente antes de crear un empleado.
 2. Completa sus datos laborales y revisa estado, roles de trabajo y disponibilidad.
 3. Distingue rol de trabajo de rol de acceso: asignar un puesto o turno no concede
@@ -19,6 +25,12 @@ de [entregas, actas y devoluciones](/ayuda/personal-nomina).
 Este registro de custodia no altera inventario de cocina ni nomina.
 
 ## Planificar
+
+En **Turnos > Horarios**, la vista **Agenda** permite elegir un dia y consultar
+los nombres completos, horas, area y rol de trabajo. Toca un turno para abrir
+su edicion habitual. En pantallas pequenas, las vistas de semana y mes usan
+esta presentacion por dia. La exportacion PDF conserva el formato semanal.
+La agenda no genera ni reasigna turnos automaticamente.
 
 1. En **Horarios → Configuraciones** revisa áreas, roles, plantillas,
    disponibilidades, fechas especiales y parámetros.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { App as AntApp, Button, Calendar, Card, DatePicker, Modal, Space, Spin, Table, Tabs, Typography, Select, Tag, Form, Input, InputNumber, TimePicker, Row, Col, List } from 'antd';
+import { App as AntApp, Button, Calendar, Card, DatePicker, Modal, Space, Spin, Table, Tabs, Typography, Select, Tag, Form, Input, InputNumber, TimePicker, Row, Col, List, Grid } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { CalendarOutlined, BarChartOutlined, InfoCircleOutlined, DragOutlined } from '@ant-design/icons';
 import html2canvas from 'html2canvas';
@@ -16,6 +16,8 @@ import { EmployeeStats } from './EmployeeStats';
 import { WeeklyScheduleBoard } from './WeeklyScheduleBoard';
 import type { ShiftAssignmentDto, EmployeeDto, ScheduleConfigurationDto, WorkAreaDto, WorkRoleDto } from '../../types';
 import logo from '../../assets/ECF-Logo.png';
+import { ScheduleAgenda } from './ScheduleAgenda';
+import '../Personal/Personal.css';
 
 dayjs.extend(isoWeek);
 dayjs.locale('es');
@@ -70,6 +72,7 @@ const getColorVariants = (baseColor: string) => {
 };
 
 export const MonthlySchedule = () => {
+  const screens = Grid.useBreakpoint();
   const { message, modal } = AntApp.useApp();
 
   const { branchId, user } = useAuth();
@@ -80,7 +83,7 @@ export const MonthlySchedule = () => {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [shifts, setShifts] = useState<ShiftAssignmentDto[]>([]);
-  const [viewMode, setViewMode] = useState<'month' | 'week'>('week');
+  const [viewMode, setViewMode] = useState<'month' | 'week' | 'agenda'>('week');
   const [freeEmployeesByDate, setFreeEmployeesByDate] = useState<Record<string, EmployeeDto[]>>({});
   const [freeDayColor, setFreeDayColor] = useState<string>('#E8E8E8');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
@@ -1095,10 +1098,10 @@ export const MonthlySchedule = () => {
   const branchLabel = branchName || 'Sucursal';
 
   return (
-    <Card size="small">
+    <Card className="personal-schedule" size="small">
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-        <Space orientation="horizontal" size="middle" style={{ width: '100%', justifyContent: 'space-between' }}>
-          <Space>
+        <div className="personal-toolbar">
+          <Space wrap>
             <DatePicker
               picker="month"
               value={selectedMonth}
@@ -1130,7 +1133,7 @@ export const MonthlySchedule = () => {
               </>
             )}
           </Space>
-        </Space>
+        </div>
 
         <Tabs
           activeKey={mainTab}
@@ -1148,13 +1151,13 @@ export const MonthlySchedule = () => {
                 <Spin spinning={loading}>
                   <Tabs
                     activeKey={viewMode}
-                    onChange={(key) => setViewMode(key as 'month' | 'week')}
+                    onChange={(key) => setViewMode(key as 'month' | 'week' | 'agenda')}
                     items={[
               {
                       key: 'week',
                       label: 'Vista de Semana',
                       children: (
-                        <div style={{ width: '100%', overflowX: 'auto' }}>
+                        <><div className={!screens.md && !isExporting ? 'personal-export-only' : undefined} style={{ width: '100%', overflowX: 'auto' }}>
                         <style>{`.week-schedule-table .ant-table-cell { padding: 2px 3px !important; }`}</style>
                         <div ref={weekPrintRef} style={{ background: '#fff', padding: isExporting ? 8 : 12, minWidth: isExporting ? 1120 : 0, width: isExporting ? 1120 : '100%', maxWidth: '100%', fontSize: isExporting ? 9 : undefined }}>
                           {isExporting && (
@@ -1214,13 +1217,15 @@ export const MonthlySchedule = () => {
                           </Space>
                         </div>
                         </div>
+                        {!screens.md && !isExporting && <ScheduleAgenda days={weekShifts} onSelect={openEditModal} />}</>
                       ),
                     },
+                    { key: 'agenda', label: 'Agenda', children: <ScheduleAgenda days={weekShifts} onSelect={openEditModal} /> },
               {
                 key: 'month',
                 label: 'Vista de Mes',
                 children: (
-                  <Calendar
+                  screens.md ? <Calendar
                     value={selectedMonth}
                     onPanelChange={(value) => setSelectedMonth(value)}
                     cellRender={(current, info) => {
@@ -1271,7 +1276,10 @@ export const MonthlySchedule = () => {
                         </div>
                       );
                     }}
-                  />
+                  /> : <ScheduleAgenda onSelect={openEditModal} days={Array.from({ length: selectedMonth.daysInMonth() }, (_, index) => {
+                    const date = selectedMonth.startOf('month').add(index, 'day');
+                    return { date, dayShifts: shiftsByDate.get(date.format('YYYY-MM-DD')) ?? [] };
+                  })} />
                 ),
               },
                     ]}
@@ -1380,6 +1388,7 @@ export const MonthlySchedule = () => {
       <Modal
         open={editModalOpen}
         title="Editar turno"
+        className="personal-modal"
         onCancel={() => setEditModalOpen(false)}
         footer={[
           <Button key="delete" danger onClick={handleDeleteShift} loading={savingDelete}>
@@ -1481,6 +1490,7 @@ export const MonthlySchedule = () => {
       <Modal
         open={createModalOpen}
         title="Agregar turno"
+        className="personal-modal"
         onCancel={() => setCreateModalOpen(false)}
         onOk={handleCreateShift}
         okText="Crear"

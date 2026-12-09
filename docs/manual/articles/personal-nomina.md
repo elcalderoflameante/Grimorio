@@ -50,6 +50,11 @@ caja ni nomina, ni administra compras o existencias de un almacen de uniformes.
 
 ## Revisar el rol de pagos
 
+Usa el buscador de empleados por nombre o posicion. Al seleccionar uno, el
+encabezado conserva empleado, periodo, neto y estado durante la consulta.
+Los conceptos se presentan como ingresos y descuentos; esto no recalcula ni
+modifica los valores. Los roles autorizados o pagados mantienen sus bloqueos.
+
 Entra en **Personal → Nómina → Rol de pagos** con el acceso
 `RRHH.Payroll.View`. Las operaciones siguen los controles del servidor;
 el nombre del permiso no autoriza por sí solo saltar estados del rol.

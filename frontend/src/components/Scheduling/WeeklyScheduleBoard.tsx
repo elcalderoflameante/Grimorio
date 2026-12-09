@@ -729,9 +729,10 @@ export const WeeklyScheduleBoard = ({
         {/* ── Cabecera ─────────────────────────────────────────────────── */}
         <Row justify="space-between" align="middle" wrap>
           <Col>
-            <Space>
+            <Space wrap>
               <Button
                 icon={<LeftOutlined />}
+                aria-label="Semana anterior"
                 onClick={() => onWeekChange(weekStart.subtract(1, 'week'))}
                 disabled={!canGoPrev}
               />
@@ -740,6 +741,7 @@ export const WeeklyScheduleBoard = ({
               </Text>
               <Button
                 icon={<RightOutlined />}
+                aria-label="Semana siguiente"
                 onClick={() => onWeekChange(weekStart.add(1, 'week'))}
                 disabled={!canGoNext}
               />
@@ -759,7 +761,7 @@ export const WeeklyScheduleBoard = ({
             </Space>
           </Col>
           <Col>
-            <Space>
+            <Space wrap>
               <Button
                 icon={<PrinterOutlined />}
                 onClick={handlePrint}

@@ -10,6 +10,7 @@ import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
 import { branchDateTimeUtcIso, formatBranchDateTimeSeconds, formatBranchTimeSeconds, toBranchDayjs } from '../../utils/branchTimeZone';
 import './AttendanceDashboard.css';
+import '../Personal/Personal.css';
 
 interface CorrectionValues {
   clockIn: Dayjs;
@@ -214,7 +215,7 @@ export const AttendanceDashboard = () => {
       ]} />
     </Card>
 
-    <Modal title="Nueva marcación manual" open={manualOpen} footer={null}
+    <Modal className="personal-modal" title="Nueva marcación manual" open={manualOpen} footer={null}
       onCancel={() => { setManualOpen(false); manualForm.resetFields(); }} destroyOnHidden>
       <Form form={manualForm} layout="vertical" onFinish={saveManual}>
         <Form.Item name="employeeId" label="Empleado" rules={[{ required: true, message: 'Selecciona un empleado' }]}>
@@ -247,7 +248,7 @@ export const AttendanceDashboard = () => {
       </Form>
     </Modal>
 
-    <Modal title={`Corregir marcación · ${editing?.employeeName ?? ''}`} open={Boolean(editing)} footer={null}
+    <Modal className="personal-modal" title={`Corregir marcación · ${editing?.employeeName ?? ''}`} open={Boolean(editing)} footer={null}
       onCancel={() => { setEditing(undefined); form.resetFields(); }} destroyOnHidden>
       <Form form={form} layout="vertical" onFinish={saveCorrection}>
         <Form.Item name="clockIn" label="Entrada" rules={[{ required: true }]}><DatePicker showTime format="DD/MM/YYYY HH:mm:ss" style={{ width: '100%' }} /></Form.Item>
@@ -261,7 +262,7 @@ export const AttendanceDashboard = () => {
       </Form>
     </Modal>
 
-    <Modal title="Historial de correcciones" open={historyOpen} onCancel={() => setHistoryOpen(false)} footer={null} width={780}>
+    <Modal className="personal-modal" title="Historial de correcciones" open={historyOpen} onCancel={() => setHistoryOpen(false)} footer={null} width={780}>
       <Table rowKey="id" dataSource={history} pagination={false} expandable={{
         expandedRowRender: (item) => <Row gutter={12}>
           <Col span={12}><Typography.Text strong>Antes</Typography.Text><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(JSON.parse(item.beforeJson), null, 2)}</pre></Col>

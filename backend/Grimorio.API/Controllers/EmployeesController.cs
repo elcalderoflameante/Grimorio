@@ -89,6 +89,16 @@ public class EmployeesController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("paged")]
+    [Authorize(Policy = "RRHH.Employees.View")]
+    public async Task<IActionResult> GetEmployeePage([FromQuery] int pageNumber = 1, [FromQuery] int pageSize = 10,
+        [FromQuery] bool onlyActive = true, [FromQuery] string? search = null, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(User.FindFirst("BranchId")?.Value, out var branchId)) return Unauthorized();
+        try { return Ok(await _mediator.Send(new GetEmployeePageQuery(branchId, pageNumber, pageSize, onlyActive, search), ct)); }
+        catch (InvalidOperationException e) { return BadRequest(new { message = e.Message }); }
+    }
+
     /// <summary>
     /// Crea un nuevo empleado.
     /// Requiere permiso: RRHH.Employees.Create

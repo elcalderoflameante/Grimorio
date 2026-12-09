@@ -25,6 +25,7 @@ import type {
 import { PayrollAdjustmentType, PayrollAdjustmentCategory, PayrollRoleStatus } from '../../types';
 import logo from '../../assets/ECF-Logo.png';
 import { formatBranchDate } from '../../utils/branchTimeZone';
+import '../Personal/Personal.css';
 
 interface AdvanceFormValues {
   date: Dayjs;
@@ -54,6 +55,8 @@ interface AdjustmentFormValues {
 }
 
 const currency = (value: number) => `$${value.toFixed(2)}`;
+const salaryDisplayOrder = new Map(['position', 'base-salary', 'overtime-50', 'overtime-100', 'decimos', 'reserve-fund',
+  'adjustments-income', 'iess', 'advances', 'consumptions', 'adjustments-deduction', 'net'].map((key, index) => [key, index]));
 
 const formatPeriod = (value: Dayjs) => {
   const label = value.format('MMMM YYYY');
@@ -106,6 +109,7 @@ export const PayrollSummary = () => {
   const [month, setMonth] = useState<Dayjs>(dayjs());
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<EmployeePayrollSummaryDto[]>([]);
+  const [employeeSearch, setEmployeeSearch] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeePayrollSummaryDto | null>(null);
   const [selectedEmployeeDetail, setSelectedEmployeeDetail] = useState<EmployeeDto | null>(null);
   const [advanceOpen, setAdvanceOpen] = useState(false);
@@ -802,7 +806,7 @@ export const PayrollSummary = () => {
 
 
   return (
-    <Card size="small">
+    <section className="personal-payroll">
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
         {/* Header */}
         <Space wrap>
@@ -820,22 +824,19 @@ export const PayrollSummary = () => {
           {/* Left Column: Employee List */}
           <Col xs={24} sm={24} md={8}>
             <Card size="small" title="Empleados">
+              <Input.Search aria-label="Buscar empleado en nomina" placeholder="Nombre o posicion" allowClear value={employeeSearch}
+                onChange={event => setEmployeeSearch(event.target.value)} style={{ marginBottom: 12 }} />
               <List
+                className="payroll-employee-list"
                 itemLayout="vertical"
-                dataSource={summary}
+                dataSource={summary.filter(employee => `${employee.employeeName} ${employee.positionName}`.toLocaleLowerCase('es').includes(employeeSearch.trim().toLocaleLowerCase('es')))}
                 loading={loading}
                 locale={{ emptyText: 'No hay empleados para este período' }}
                 split={false}
                 renderItem={(employee) => (
                   <List.Item
-                    style={{
-                      padding: '8px 12px',
-                      cursor: 'pointer',
-                      borderRadius: 4,
-                      marginBottom: 4,
-                      backgroundColor: selectedEmployee?.employeeId === employee.employeeId ? '#e6f7ff' : 'transparent',
-                      border: selectedEmployee?.employeeId === employee.employeeId ? '1px solid #1890ff' : '1px solid #f0f0f0',
-                    }}
+                    style={{ padding: '4px 0' }}
+                  ><button className="payroll-person" type="button" aria-pressed={selectedEmployee?.employeeId === employee.employeeId}
                     onClick={() => {
                       setSelectedEmployee(employee);
                     }}
@@ -845,7 +846,7 @@ export const PayrollSummary = () => {
                     <div style={{ color: '#999', fontSize: 13, marginTop: 4 }}>
                       Sueldo: {currency(employee.baseSalary)}
                     </div>
-                  </List.Item>
+                  </button></List.Item>
                 )}
               />
             </Card>
@@ -855,6 +856,10 @@ export const PayrollSummary = () => {
           <Col xs={24} sm={24} md={16}>
             {selectedEmployee ? (
               <Card size="small" title={`Detalles - ${selectedEmployee.employeeName}`}>
+                <div className="payroll-context" aria-label="Empleado y periodo de nomina">
+                  <div><strong>{selectedEmployee.employeeName}</strong><span className="personal-meta">{formatPeriod(month)}</span></div>
+                  <div><strong>Neto: {currency(selectedEmployee.netPay)}</strong><span className="personal-meta">{detailsLoading ? 'Cargando estado' : currentRoleStatus === PayrollRoleStatus.Paid ? 'Pagado' : currentRoleStatus === PayrollRoleStatus.Authorized ? 'Autorizado' : currentRoleStatus === PayrollRoleStatus.Generated ? 'Generado' : 'Sin generar'}</span></div>
+                </div>
                 <Space orientation="vertical" size="large" style={{ width: '100%' }}>
                   {/* Employee Info */}
                   <div>
@@ -863,10 +868,12 @@ export const PayrollSummary = () => {
                       size="small"
                       pagination={false}
                       loading={detailsLoading}
-                      dataSource={salaryRows}
+                      dataSource={[...salaryRows].sort((a, b) => (salaryDisplayOrder.get(a.key) ?? 50) - (salaryDisplayOrder.get(b.key) ?? 50))}
+                      rowClassName={row => row.key === 'net' ? 'payroll-net-row' : ''}
                       rowKey="key"
                       columns={[
-                        { dataIndex: 'label', key: 'label', width: '50%' },
+                        { dataIndex: 'label', key: 'label', width: '50%', render: (label: string, row: SalaryRow) => <>
+                          {(row.key === 'base-salary' || row.key === 'iess') && <strong className="personal-name">{row.key === 'iess' ? 'Descuentos' : 'Ingresos'}</strong>}{label}</> },
                         { dataIndex: 'value', key: 'value', width: '50%', align: 'right' },
                       ]}
                       expandable={{
@@ -882,7 +889,7 @@ export const PayrollSummary = () => {
                                 title: 'Detalle',
                                 dataIndex: 'detail',
                                 key: 'detail',
-                                width: '45%',
+                                width: '35%',
                               },
                               {
                                 title: 'Observación',
@@ -1027,6 +1034,7 @@ export const PayrollSummary = () => {
 
       {/* Modals */}
       <Modal
+        className="personal-modal"
         title={`Registrar adelanto${selectedEmployee ? ` - ${selectedEmployee.employeeName}` : ''}`}
         open={advanceOpen}
         onCancel={() => setAdvanceOpen(false)}
@@ -1065,6 +1073,7 @@ export const PayrollSummary = () => {
       </Modal>
 
       <Modal
+        className="personal-modal"
         title={`Marcar como pagado${selectedEmployee ? ` - ${selectedEmployee.employeeName}` : ''}`}
         open={paymentReceiptOpen}
         onCancel={() => setPaymentReceiptOpen(false)}
@@ -1110,6 +1119,7 @@ export const PayrollSummary = () => {
       </Modal>
 
       <Modal
+        className="personal-modal"
         title={`Registrar consumo${selectedEmployee ? ` - ${selectedEmployee.employeeName}` : ''}`}
         open={consumptionOpen}
         onCancel={() => setConsumptionOpen(false)}
@@ -1129,6 +1139,7 @@ export const PayrollSummary = () => {
       </Modal>
 
       <Modal
+        className="personal-modal"
         title={`Registrar ajuste${selectedEmployee ? ` - ${selectedEmployee.employeeName}` : ''}`}
         open={adjustmentOpen}
         onCancel={() => setAdjustmentOpen(false)}
@@ -1297,6 +1308,6 @@ export const PayrollSummary = () => {
           </div>
         </div>
       )}
-    </Card>
+    </section>
   );
 };

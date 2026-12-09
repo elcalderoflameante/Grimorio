@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import '../Personal/Personal.css';
 import { App, Button, Card, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import { CameraOutlined, DeleteOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { employeeApi } from '../../services/api';
@@ -134,8 +135,9 @@ export const BiometricEnrollment = () => {
 
   return <>
     <Card
+      className="personal-device-panel"
       title={<Space><SafetyCertificateOutlined />Enrolamiento facial</Space>}
-      extra={<Space>
+      extra={<Space wrap>
         <Button icon={<ReloadOutlined />} onClick={() => void load()}>Actualizar</Button>
         <Button type="primary" icon={<CameraOutlined />} onClick={openEnrollment}>Enrolar empleado</Button>
       </Space>}
@@ -144,6 +146,7 @@ export const BiometricEnrollment = () => {
         Se guardan vectores biométricos cifrados. Las fotografías utilizadas durante el enrolamiento no se almacenan.
       </Typography.Paragraph>
       <Table
+        className="personal-table" size="small" scroll={{ x: 680 }}
         rowKey="employeeId"
         loading={loading}
         dataSource={enrollments}
@@ -162,6 +165,7 @@ export const BiometricEnrollment = () => {
     </Card>
 
     <Modal
+      className="personal-modal"
       title="Enrolar rostro del empleado"
       open={modalOpen}
       width={760}

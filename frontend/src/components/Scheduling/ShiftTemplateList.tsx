@@ -352,6 +352,7 @@ export const ShiftTemplateList = ({ branchId }: ShiftTemplateListProps) => {
       />
 
       <Modal
+        className="personal-modal"
         title={editingTemplate ? 'Editar Plantilla' : 'Nueva Plantilla'}
         open={modalVisible}
         onCancel={() => setModalVisible(false)}

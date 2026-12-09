@@ -9,6 +9,7 @@ import { isValidEcuadorCedula, isValidEcuadorCell } from '../../utils/ecuadorVal
 import type { EmployeeAccessDto } from '../../types';
 import EmployeeAccessFields from './EmployeeAccessFields';
 import EmployeeUniforms from './EmployeeUniforms';
+import '../Personal/Personal.css';
 
 interface CameraAccessError {
   name?: string;
@@ -124,6 +125,8 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
   const [activeTab, setActiveTab] = useState('personales');
   const [uniformPending, setUniformPending] = useState<number | null>(null);
   const employeeActive = Form.useWatch('isActive', form);
+  const employeeFirstName = Form.useWatch('firstName', form);
+  const employeeLastName = Form.useWatch('lastName', form);
   const terminationDate = Form.useWatch('terminationDate', form);
 
   const loadPositions = useCallback(async () => {
@@ -549,14 +552,14 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
   };
 
   return (
-    <div>
+    <div className="employee-detail">
       <Form
         form={form}
         disabled={saving}
         layout="vertical"
         onFinish={handleSave}
       >
-        <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
+        <Row className="employee-detail-header" justify="space-between" align="middle" style={{ marginBottom: 16 }}>
           <Col>
             <Space>
               <Button icon={<ArrowLeftOutlined />} onClick={onCancel}>
@@ -565,6 +568,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
               <Typography.Title level={4} style={{ margin: 0 }}>
                 {isEdit ? 'Editar empleado' : 'Nuevo empleado'}
               </Typography.Title>
+              {isEdit && <Typography.Text type="secondary">{employeeFirstName} {employeeLastName}</Typography.Text>}
             </Space>
           </Col>
           <Col>
@@ -593,7 +597,7 @@ export default function EmployeeDetail({ employeeId, onSaved, onCancel }: Employ
               children: (
                 <>
                   {/* Ficha de empleado */}
-                  <Card style={{ marginBottom: 24, padding: '24px' }}>
+                  <Card className="employee-personal-section" variant="borderless" style={{ marginBottom: 24 }}>
                     <Row gutter={[24, 24]} align="top">
                       <Col xs={24} md={8}>
                         <div

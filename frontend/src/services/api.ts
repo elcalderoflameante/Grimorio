@@ -292,6 +292,9 @@ export const permissionApi = {
 
 // ======== EMPLOYEES ========
 export const employeeApi = {
+  getPage: (pageNumber = 1, pageSize = 10, onlyActive = true, search = '') =>
+    apiClient.get<{ items: EmployeeDto[]; totalCount: number; pageNumber: number; pageSize: number }>('/employees/paged',
+      { params: { pageNumber, pageSize, onlyActive, search } }),
   getUniforms: (id: string) => apiClient.get<import('../types/employeeUniforms').EmployeeUniformHistory>(`/employees/${id}/uniforms`),
   deliverUniforms: (id: string, data: import('../types/employeeUniforms').UniformDeliveryInput) =>
     apiClient.post<import('../types/employeeUniforms').UniformDelivery>(`/employees/${id}/uniforms/deliveries`, data),
