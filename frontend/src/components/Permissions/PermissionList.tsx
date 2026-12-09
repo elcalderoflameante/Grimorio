@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { App as AntApp, Table, Button, Space, Modal, Form, Input, Switch, Popconfirm } from 'antd';
+import { App as AntApp, Table, Button, Modal, Form, Input, Switch, Popconfirm, Tag, Tooltip, Descriptions, Grid } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { permissionApi } from '../../services/api';
@@ -7,6 +7,7 @@ import type { PermissionDto, CreatePermissionDto, UpdatePermissionDto } from '..
 import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+import '../Administration/Administration.css';
 
 interface PermissionFormValues {
   code: string;
@@ -15,10 +16,13 @@ interface PermissionFormValues {
 }
 
 export default function PermissionList() {
+  const screens = Grid.useBreakpoint();
   const { message } = AntApp.useApp();
 
   const { hasPermission } = useAuth();
   const [permissions, setPermissions] = useState<PermissionDto[]>([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -89,36 +93,38 @@ export default function PermissionList() {
   };
 
   const columns: ColumnsType<PermissionDto> = [
-    { title: 'Código', dataIndex: 'code', key: 'code' },
-    { title: 'Descripción', dataIndex: 'description', key: 'description' },
+    { title: 'Código', dataIndex: 'code', key: 'code', width: screens.lg ? 250 : undefined, className: 'admin-name' },
+    { title: 'Descripción', dataIndex: 'description', key: 'description', responsive: ['lg'] },
     {
       title: 'Activo',
       dataIndex: 'isActive',
       key: 'isActive',
-      render: (isActive: boolean) => (isActive ? '✓' : '✗'),
+      width: 94, responsive: ['lg'],
+      render: (isActive: boolean) => <Tag color={isActive ? 'success' : 'default'}>{isActive ? 'Activo' : 'Inactivo'}</Tag>,
     },
     {
       title: 'Acciones',
       key: 'actions',
+      width: 88, fixed: 'right',
       render: (_, record) => (
-        <Space>
-          {canManage && <Button icon={<EditOutlined />} onClick={() => handleEdit(record)} />}
+        <div className="admin-actions">
+          {canManage && <Tooltip title="Editar permiso"><Button aria-label={`Editar permiso ${record.code}`} icon={<EditOutlined />} onClick={() => handleEdit(record)} /></Tooltip>}
           {canManage && <Popconfirm
             title="¿Eliminar permiso?"
             onConfirm={() => handleDelete(record.id)}
             okText="Sí"
             cancelText="No"
           >
-            <Button icon={<DeleteOutlined />} danger />
+            <Tooltip title="Eliminar permiso"><Button aria-label={`Eliminar permiso ${record.code}`} icon={<DeleteOutlined />} danger /></Tooltip>
           </Popconfirm>}
-        </Space>
+        </div>
       ),
     },
   ];
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
+      <div className="admin-toolbar">
         {canManage && <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -130,17 +136,25 @@ export default function PermissionList() {
         >
           Nuevo Permiso
         </Button>}
+        <Input.Search aria-label="Buscar permisos" placeholder="Codigo o descripcion" allowClear value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1); }} />
       </div>
 
       <Table
+        className="admin-table" size="small" tableLayout="fixed" scroll={screens.lg ? { x: 700 } : undefined}
+        expandable={screens.lg ? undefined : { columnWidth: 28, expandedRowRender: record => <Descriptions size="small" column={1} items={[
+          { key: 'description', label: 'Descripcion', children: record.description || '-' },
+          { key: 'active', label: 'Estado', children: record.isActive ? 'Activo' : 'Inactivo' },
+        ]} /> }}
         columns={columns}
-        dataSource={permissions}
+        dataSource={permissions.filter(permission => `${permission.code} ${permission.description ?? ''}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))}
         loading={loading}
         rowKey="id"
-        pagination={{ defaultPageSize: 15, showSizeChanger: true, pageSizeOptions: ['15', '30', '60'] }}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 15, showSizeChanger: true, pageSizeOptions: ['15', '30', '60'] }}
       />
 
       <Modal
+        className="admin-modal"
         title={editingId ? 'Editar Permiso' : 'Nuevo Permiso'}
         open={modalVisible}
         onOk={() => form.submit()}

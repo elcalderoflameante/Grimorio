@@ -19,6 +19,7 @@ import { LocationMap } from './LocationMap';
 import type { BranchDto, UpdateBranchDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { DEFAULT_BRANCH_TIME_ZONE, setBranchTimeZone } from '../../utils/branchTimeZone';
+import '../Administration/Administration.css';
 
 const timeZoneOptions = [
   { value: DEFAULT_BRANCH_TIME_ZONE, label: 'Ecuador - America/Guayaquil (UTC-05:00)' },
@@ -138,7 +139,7 @@ export const BranchConfigurationForm = () => {
   };
 
   return (
-    <Card title="Configuracion de Sucursal" loading={initialLoading}>
+    <Card className="admin-branch" title="Configuracion de Sucursal" loading={initialLoading}>
       <Form
         form={form}
         layout="vertical"
@@ -176,34 +177,23 @@ export const BranchConfigurationForm = () => {
               <Input placeholder="RUC" />
             </Form.Item>
           </Col>
+          <Col xs={24} md={12}>
+            <Form.Item label="Zona horaria" name="timeZoneId"
+              rules={[{ required: true, message: 'Seleccione la zona horaria de la sucursal' }]}>
+              <Select showSearch options={timeZoneOptions} placeholder="Seleccione la zona horaria" optionFilterProp="label" />
+            </Form.Item>
+          </Col>
         </Row>
 
         <Row gutter={16}>
           <Col xs={24} md={12}>
             <Form.Item label="Telefono" name="phone">
-              <Input placeholder="Telefono" />
+              <Input placeholder="Telefono" type="tel" />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item label="Email" name="email">
               <Input placeholder="Email" type="email" />
-            </Form.Item>
-          </Col>
-        </Row>
-
-        <Row gutter={16}>
-          <Col xs={24} md={12}>
-            <Form.Item
-              label="Zona horaria"
-              name="timeZoneId"
-              rules={[{ required: true, message: 'Seleccione la zona horaria de la sucursal' }]}
-            >
-              <Select
-                showSearch
-                options={timeZoneOptions}
-                placeholder="Seleccione la zona horaria"
-                optionFilterProp="label"
-              />
             </Form.Item>
           </Col>
         </Row>
@@ -233,30 +223,17 @@ export const BranchConfigurationForm = () => {
 
         <Divider>Imagen de Sucursal</Divider>
 
-        <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
+        <Row gutter={[16, 16]} align="middle" style={{ marginBottom: 16 }}>
           <Col xs={24} md={8}>
-            <div
-              style={{
-                width: 160,
-                height: 96,
-                border: '1px solid #d9d9d9',
-                borderRadius: 8,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                overflow: 'hidden',
-                background: '#fafafa',
-              }}
-            >
+            <div className="admin-branch-logo">
               {logoPreviewUrl && !logoLoadFailed ? (
                 <img
                   src={logoPreviewUrl}
                   alt="Logo de sucursal"
-                  style={{ maxWidth: 150, maxHeight: 86, objectFit: 'contain' }}
                   onError={() => setLogoLoadFailed(true)}
                 />
               ) : (
-                <span style={{ color: '#8c8c8c' }}>
+                <span className="admin-secondary">
                   {branch?.logoUrl ? 'No se pudo cargar' : 'Sin logo'}
                 </span>
               )}
@@ -329,9 +306,9 @@ export const BranchConfigurationForm = () => {
         </Row>
 
         <div style={{ marginBottom: 16 }}>
-          <label style={{ display: 'block', marginBottom: 8, fontWeight: 500 }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 500 }}>
             Haz clic en el mapa para marcar la ubicacion
-          </label>
+          </p>
           <LocationMap
             latitude={latitude}
             longitude={longitude}
@@ -340,9 +317,9 @@ export const BranchConfigurationForm = () => {
           />
         </div>
 
-        <Button type="primary" htmlType="submit" loading={loading}>
+        <div className="admin-form-actions"><Button type="primary" htmlType="submit" loading={loading}>
           Guardar cambios
-        </Button>
+        </Button></div>
       </Form>
     </Card>
   );

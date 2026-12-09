@@ -6,6 +6,12 @@ y asigna solo los permisos necesarios para la tarea.
 
 ## Configurar acceso
 
+Usuarios, Roles y Permisos tienen un buscador sobre los registros cargados.
+Usuarios muestra activos al abrir; **Mostrar inactivos** incluye tambien las
+cuentas inactivas. En pantallas pequenas, despliega una fila para consultar
+los datos secundarios. Las acciones disponibles conservan sus permisos propios;
+filtrar u ocultar columnas no cambia los accesos asignados.
+
 1. Revisa **Roles** y **Permisos** y separa consulta, registro, corrección y
    administración. El nombre Cajero o Mesero no garantiza una acción concreta.
 2. En **Usuarios** busca la cuenta existente y crea o edita con el permiso

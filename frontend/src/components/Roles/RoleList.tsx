@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { App as AntApp, Table, Button, Space, Modal, Form, Input, Switch, Popconfirm, Tag, Tooltip } from 'antd';
+import { App as AntApp, Table, Button, Modal, Form, Input, Switch, Popconfirm, Tag, Tooltip, Descriptions, Grid } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, LockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { roleApi, permissionApi } from '../../services/api';
@@ -10,6 +10,7 @@ import { PERMISSIONS } from '../../constants/permissions';
 import { resolveRolePermissionIds } from '../../utils/rolePermissions';
 import { permissionPresentation } from '../../utils/permissionPresentation';
 import PermissionPicker from './PermissionPicker';
+import '../Administration/Administration.css';
 
 interface RoleFormValues {
   name: string;
@@ -22,10 +23,13 @@ interface AssignFormValues {
 }
 
 export default function RoleList() {
+  const screens = Grid.useBreakpoint();
   const { message } = AntApp.useApp();
 
   const { hasPermission } = useAuth();
   const [roles, setRoles] = useState<RoleDto[]>([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [permissions, setPermissions] = useState<PermissionDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -157,21 +161,22 @@ export default function RoleList() {
   };
 
   const columns: ColumnsType<RoleDto> = [
-    { title: 'Nombre', dataIndex: 'name', key: 'name' },
-    { title: 'Descripción', dataIndex: 'description', key: 'description' },
+    { title: 'Nombre', dataIndex: 'name', key: 'name', width: screens.lg ? 150 : undefined, className: 'admin-name' },
+    { title: 'Descripción', dataIndex: 'description', key: 'description', responsive: ['lg'] },
     {
       title: 'Permisos',
       key: 'permissions',
+      width: 220, responsive: ['lg'],
       render: (_, record) => (
         record.permissions && record.permissions.length > 0 ? (
-          <Space size={[4, 4]} wrap>{Object.entries(record.permissions.reduce<Record<string, number>>((groups, code) => {
+          <div className="admin-tags">{Object.entries(record.permissions.reduce<Record<string, number>>((groups, code) => {
             const permission = permissions.find(p => p.code === code || p.id === code);
             const name = permission ? permissionPresentation(permission).module : 'Otros';
             groups[name] = (groups[name] ?? 0) + 1;
             return groups;
-          }, {})).map(([name, count]) => <Tag key={name}>{name}: {count}</Tag>)}</Space>
+          }, {})).map(([name, count]) => <Tag key={name}>{name}: {count}</Tag>)}</div>
         ) : (
-          <span style={{ color: '#ccc' }}>Sin permisos</span>
+          <span className="admin-secondary">Sin permisos</span>
         )
       ),
     },
@@ -179,13 +184,15 @@ export default function RoleList() {
       title: 'Activo',
       dataIndex: 'isActive',
       key: 'isActive',
-      render: (isActive: boolean) => (isActive ? '✓' : '✗'),
+      width: 94, responsive: ['lg'],
+      render: (isActive: boolean) => <Tag color={isActive ? 'success' : 'default'}>{isActive ? 'Activo' : 'Inactivo'}</Tag>,
     },
     {
       title: 'Acciones',
       key: 'actions',
+      width: 116, fixed: 'right',
       render: (_, record) => (
-        <Space>
+        <div className="admin-actions">
           {canUpdate && <Tooltip title="Editar rol"><Button aria-label={`Editar rol ${record.name}`} icon={<EditOutlined />} onClick={() => handleEdit(record)} /></Tooltip>}
           {canUpdate && <Tooltip title="Asignar permisos"><Button aria-label={`Permisos de ${record.name}`} icon={<LockOutlined />} disabled={assignLoading} onClick={() => handleOpenAssign(record)} /></Tooltip>}
           {canDelete && <Popconfirm
@@ -194,16 +201,16 @@ export default function RoleList() {
             okText="Sí"
             cancelText="No"
           >
-            <Button icon={<DeleteOutlined />} danger />
+            <Tooltip title="Eliminar rol"><Button aria-label={`Eliminar rol ${record.name}`} icon={<DeleteOutlined />} danger /></Tooltip>
           </Popconfirm>}
-        </Space>
+        </div>
       ),
     },
   ];
 
   return (
     <div>
-      <div style={{ marginBottom: 16 }}>
+      <div className="admin-toolbar">
         {canCreate && <Button
           type="primary"
           icon={<PlusOutlined />}
@@ -215,18 +222,27 @@ export default function RoleList() {
         >
           Nuevo Rol
         </Button>}
+        <Input.Search aria-label="Buscar roles" placeholder="Nombre o descripcion" allowClear value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1); }} />
       </div>
 
       <Table
+        className="admin-table" size="small" tableLayout="fixed"
+        expandable={screens.lg ? undefined : { columnWidth: 28, expandedRowRender: record => <Descriptions size="small" column={1} items={[
+          { key: 'description', label: 'Descripcion', children: record.description || '-' },
+          { key: 'permissions', label: 'Permisos', children: record.permissions?.map(code => permissions.find(p => p.code === code || p.id === code)?.description || code).join(', ') || 'Sin permisos' },
+          { key: 'active', label: 'Estado', children: record.isActive ? 'Activo' : 'Inactivo' },
+        ]} /> }}
         columns={columns}
-        dataSource={roles}
+        dataSource={roles.filter(role => `${role.name} ${role.description ?? ''}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))}
         loading={loading}
         rowKey="id"
-        scroll={{ x: 760 }}
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        scroll={screens.lg ? { x: 760 } : undefined}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
       />
 
       <Modal
+        className="admin-modal"
         title={editingId ? 'Editar Rol' : 'Nuevo Rol'}
         open={modalVisible}
         onOk={() => form.submit()}
@@ -258,6 +274,7 @@ export default function RoleList() {
       </Modal>
 
       <Modal
+        className="admin-modal"
         title={`Permisos del rol: ${assigningRoleName}`}
         forceRender
         width={920}

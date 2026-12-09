@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { App as AntApp, Table, Button, Space, Modal, Form, Input, Switch, Select, Popconfirm, Tag, Tooltip, Alert } from 'antd';
+import { App as AntApp, Table, Button, Space, Modal, Form, Input, Switch, Select, Popconfirm, Tag, Tooltip, Alert, Descriptions, Grid } from 'antd';
 import { KeyOutlined, UserAddOutlined, EditOutlined, DeleteOutlined, TeamOutlined, NumberOutlined, ReloadOutlined, CopyOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { userApi, roleApi } from '../../services/api';
@@ -7,6 +7,7 @@ import type { UserDto, RoleDto, CreateUserDto, UpdateUserDto, UserEmployeeOption
 import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+import '../Administration/Administration.css';
 interface UserFormValues {
   employeeId?: string | null;
   firstName: string;
@@ -25,6 +26,7 @@ interface KdsPinFormValues {
 }
 
 export default function UserList() {
+  const screens = Grid.useBreakpoint();
   const { message } = AntApp.useApp();
 
   const { hasPermission, user, userRoles } = useAuth();
@@ -60,6 +62,7 @@ export default function UserList() {
   };
   const [users, setUsers] = useState<UserDto[]>([]);
   const [showInactive, setShowInactive] = useState(false);
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [roles, setRoles] = useState<RoleDto[]>([]);
   const [employees, setEmployees] = useState<UserEmployeeOptionDto[]>([]);
@@ -229,49 +232,40 @@ export default function UserList() {
 
   const columns: ColumnsType<UserDto> = [
     {
-      title: 'Empleado vinculado', key: 'employee',
-      render: (_, record) => record.employeeName || (record.employeeId ? 'Empleado inactivo/eliminado' : 'Sin vínculo'),
-    },
-    {
-      title: 'Nombre',
+      title: 'Usuario',
       key: 'name',
-      render: (_, record) => `${record.firstName} ${record.lastName}`,
+      render: (_, record) => <div><span className="admin-name">{record.firstName} {record.lastName}</span>
+        <span className="admin-account-email admin-secondary">{record.email}</span></div>,
     },
     {
-      title: 'Email',
-      dataIndex: 'email',
-      key: 'email',
+      title: 'Empleado vinculado', key: 'employee', width: 170, responsive: ['lg'],
+      render: (_, record) => record.employeeName || (record.employeeId ? 'Empleado inactivo/eliminado' : 'Sin vínculo'),
     },
     {
       title: 'Roles',
       key: 'roles',
+      width: 144, responsive: ['lg'],
       render: (_, record) => (
         record.roles && record.roles.length > 0 ? (
-          record.roles.map(r => <Tag key={r}>{r}</Tag>)
+          <div className="admin-tags">{record.roles.map(r => <Tag key={r}>{r}</Tag>)}</div>
         ) : (
-          <span style={{ color: '#ccc' }}>Sin roles</span>
+          <span className="admin-secondary">Sin roles</span>
         )
       ),
     },
     {
-      title: 'PIN de acceso',
-      dataIndex: 'hasKdsPin',
-      key: 'hasKdsPin',
-      render: (hasKdsPin: boolean) => (
-        hasKdsPin ? <Tag color="green">Configurado</Tag> : <Tag>Sin PIN</Tag>
-      ),
-    },
-    {
-      title: 'Activo',
-      dataIndex: 'isActive',
-      key: 'isActive',
-      render: (isActive: boolean) => (isActive ? '✓' : '✗'),
+      title: 'Acceso', key: 'access', width: 112, responsive: ['lg'],
+      render: (_, record) => <div className="admin-access">
+        <Tag color={record.isActive ? 'success' : 'default'}>{record.isActive ? 'Activo' : 'Inactivo'}</Tag>
+        <span className="admin-secondary">{record.hasKdsPin ? 'PIN configurado' : 'Sin PIN'}</span>
+      </div>,
     },
     {
       title: 'Acciones',
       key: 'actions',
+      width: 132, fixed: 'right',
       render: (_, record) => (
-        <Space>
+        <div className="admin-actions">
           {canUpdate && <Tooltip title="Editar usuario" trigger={['hover', 'focus']}><Button aria-label="Editar usuario" icon={<EditOutlined />} onClick={() => handleEdit(record)} /></Tooltip>}
           {canUpdate && <Tooltip title="Asignar roles" trigger={['hover', 'focus']}><Button aria-label="Asignar roles" icon={<TeamOutlined />} onClick={() => handleOpenAssign(record)} /></Tooltip>}
           {canUpdate && <Tooltip title="Configurar PIN de acceso" trigger={['hover', 'focus']}><Button aria-label="Configurar PIN de acceso" icon={<NumberOutlined />} onClick={() => handleOpenKdsPin(record)} /></Tooltip>}
@@ -288,14 +282,14 @@ export default function UserList() {
           >
             <Tooltip title="Eliminar usuario" trigger={['hover', 'focus']}><Button aria-label="Eliminar usuario" icon={<DeleteOutlined />} danger /></Tooltip>
           </Popconfirm>}
-        </Space>
+        </div>
       ),
     },
   ];
 
   return (
     <div>
-      <Modal title={`Restablecer contrasena${resetUser ? ` - ${resetUser.firstName} ${resetUser.lastName}` : ''}`}
+      <Modal className="admin-modal" title={`Restablecer contrasena${resetUser ? ` - ${resetUser.firstName} ${resetUser.lastName}` : ''}`}
         open={!!resetUser} onCancel={closeReset} onOk={resetPassword} confirmLoading={resetting}
         closable={!resetting} keyboard={!resetting} maskClosable={!resetting} okText={resetDone ? 'Cerrar' : 'Restablecer'}
         cancelButtonProps={{ style: resetDone ? { display: 'none' } : undefined }} width={520}>
@@ -315,7 +309,7 @@ export default function UserList() {
           </Space>
         </Form>
       </Modal>
-      <div style={{ marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
+      <div className="admin-toolbar">
         {canCreate && <Button
           type="primary"
           icon={<UserAddOutlined />}
@@ -327,6 +321,8 @@ export default function UserList() {
         >
           Nuevo Usuario
         </Button>}
+        <Input.Search aria-label="Buscar usuarios" placeholder="Nombre, correo, empleado o rol" allowClear value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1); }} />
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <Switch aria-label="Mostrar inactivos" checked={showInactive} onChange={checked => {
             setShowInactive(checked);
@@ -337,15 +333,24 @@ export default function UserList() {
       </div>
 
       <Table
+        className="admin-table" size="small" tableLayout="fixed"
+        expandable={screens.lg ? undefined : { columnWidth: 28, expandedRowRender: record => <Descriptions size="small" column={1} items={[
+          { key: 'employee', label: 'Empleado vinculado', children: record.employeeName || (record.employeeId ? 'Empleado inactivo/eliminado' : 'Sin vinculo') },
+          { key: 'roles', label: 'Roles', children: record.roles?.join(', ') || 'Sin roles' },
+          { key: 'active', label: 'Estado', children: record.isActive ? 'Activo' : 'Inactivo' },
+          { key: 'pin', label: 'PIN de acceso', children: record.hasKdsPin ? 'Configurado' : 'Sin PIN' },
+        ]} /> }}
         columns={columns}
-        dataSource={showInactive ? users : users.filter(user => user.isActive)}
+        dataSource={users.filter(user => (showInactive || user.isActive) &&
+          [user.firstName, user.lastName, user.email, user.employeeName, ...(user.roles ?? [])].join(' ').toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))}
         loading={loading}
         rowKey="id"
-        scroll={{ x: 1100 }}
+        scroll={screens.lg ? { x: 840 } : undefined}
         pagination={{ current: page, onChange: setPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
       />
 
       <Modal
+        className="admin-modal"
         title={editingId ? 'Editar Usuario' : 'Nuevo Usuario'}
         open={modalVisible}
         onOk={() => form.submit()}
@@ -422,6 +427,7 @@ export default function UserList() {
       </Modal>
 
       <Modal
+        className="admin-modal"
         title={`PIN de acceso${kdsPinUser ? ` - ${kdsPinUser.firstName} ${kdsPinUser.lastName}` : ''}`}
         open={kdsPinModalVisible}
         onOk={() => kdsPinForm.submit()}
@@ -469,6 +475,7 @@ export default function UserList() {
       </Modal>
 
       <Modal
+        className="admin-modal"
         title="Asignar Roles"
         open={assignModalVisible}
         onOk={() => assignForm.submit()}
