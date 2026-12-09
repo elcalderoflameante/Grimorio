@@ -1,4 +1,18 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Grimorio.Application.DTOs;
+
+public class ChangeOwnPinRequest
+{
+    [Required, RegularExpression(@"\A[0-9]{4}\z", ErrorMessage = "El PIN actual debe tener 4 digitos.")]
+    public string CurrentPin { get; set; } = string.Empty;
+
+    [Required, RegularExpression(@"\A[0-9]{4}\z", ErrorMessage = "El nuevo PIN debe tener 4 digitos.")]
+    public string NewPin { get; set; } = string.Empty;
+
+    [Required, Compare(nameof(NewPin), ErrorMessage = "La confirmacion no coincide con el nuevo PIN.")]
+    public string ConfirmPin { get; set; } = string.Empty;
+}
 
 /// <summary>
 /// Solicitud de login del usuario.

@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/services/overlay_bubble_service.dart';
 import '../../../../core/services/screen_awake_service.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../auth/presentation/widgets/account_menu.dart';
 import '../../data/models/table_service_models.dart';
 import '../providers/table_requests_controller.dart';
 
@@ -125,15 +124,7 @@ class _TableRequestsPageState extends ConsumerState<TableRequestsPage>
             tooltip: 'Burbuja flotante',
             onPressed: _activateOverlayBubble,
           ),
-          IconButton(
-            icon: const Icon(Icons.logout_rounded),
-            tooltip: 'Cerrar sesión',
-            onPressed: () async {
-              await ref.read(authControllerProvider.notifier).logout();
-              if (!context.mounted) return;
-              context.go('/login');
-            },
-          ),
+          const AccountMenu(),
         ],
         bottom: TabBar(
           controller: _tabController,

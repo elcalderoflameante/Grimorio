@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../core/widgets/app_update_gate.dart';
+import '../../auth/presentation/widgets/account_menu.dart';
 import '../data/responsibility_api_service.dart';
 import '../data/responsibility_models.dart';
 
@@ -115,6 +116,7 @@ class _ResponsibilitiesPageState extends ConsumerState<ResponsibilitiesPage>
           onPressed: () => _load(),
           icon: const Icon(Icons.sync),
         ),
+        const AccountMenu(),
       ],
     ),
     body: _loading && _day == null

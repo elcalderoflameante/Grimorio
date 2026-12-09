@@ -1,8 +1,8 @@
 {
-  "versionCode": 33,
-  "versionName": "1.0.32",
+  "versionCode": 34,
+  "versionName": "1.0.33",
   "required": false,
   "apkUrl": "/downloads/grimorio-meseros.apk",
-  "sha256": "02c5c613b75643cba18719295b4cb66e78899c9fda3f24ef6d922f2abb263739",
-  "message": "Walkie automático, cabecera compacta y protección contra doble toque al elegir opciones de un plato."
+  "sha256": "1f7f5be1c3935dc768919891eb73e33fbb8d76608270b4fef1bdfcc4ea5d53f9",
+  "message": "Nuevo menú Mi cuenta: cambia tu PIN de acceso desde Meseros verificando el PIN actual."
 }

@@ -13,6 +13,30 @@ class AuthApiService {
 
   final Dio _dio;
 
+  Future<void> changeOwnPin({
+    required String currentPin,
+    required String newPin,
+    required String confirmPin,
+    required String accessToken,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/change-pin',
+      data: {
+        'currentPin': currentPin,
+        'newPin': newPin,
+        'confirmPin': confirmPin,
+      },
+      // Bind this sensitive action to the session that opened the form.
+      options: Options(
+        extra: const {'skipAuth': true},
+        headers: {'Authorization': 'Bearer $accessToken'},
+      ),
+    );
+    if (response.data?['success'] != true) {
+      throw const FormatException('El servidor no confirmó el cambio de PIN.');
+    }
+  }
+
   Future<AuthSession> login(LoginRequest request) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/auth/login',

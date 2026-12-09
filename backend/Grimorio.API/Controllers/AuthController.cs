@@ -3,6 +3,10 @@ using Microsoft.AspNetCore.Mvc;
 using Grimorio.Application.DTOs;
 using Grimorio.Application.Features.Auth.Commands;
 using Grimorio.Application.Features.Auth.Queries;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using Grimorio.API.Authorization;
 
 namespace Grimorio.API.Controllers;
 
@@ -23,6 +27,28 @@ public class AuthController : ControllerBase
     public AuthController(IMediator mediator)
     {
         _mediator = mediator;
+    }
+
+    /// <summary>Changes only the authenticated user's operational PIN, after verifying the current PIN.</summary>
+    [Authorize]
+    [HttpPost("change-pin")]
+    [EnableRateLimiting(OwnPinRateLimit.PolicyName)]
+    public async Task<IActionResult> ChangeOwnPin([FromBody] ChangeOwnPinRequest request, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            || !Guid.TryParse(User.FindFirstValue("BranchId"), out var branchId))
+            return Unauthorized(new { message = "La sesion no es valida." });
+        var versionClaim = User.FindFirstValue("auth_version");
+        var version = 0;
+        if (versionClaim != null && !int.TryParse(versionClaim, out version))
+            return Unauthorized(new { message = "La sesion no es valida." });
+        try
+        {
+            await _mediator.Send(new ChangeOwnPinCommand(userId, branchId, version, request.CurrentPin, request.NewPin), ct);
+            return Ok(new { success = true, message = "PIN actualizado correctamente." });
+        }
+        catch (InvalidOperationException error) { return BadRequest(new { message = error.Message }); }
+        catch (UnauthorizedAccessException error) { return Unauthorized(new { message = error.Message }); }
     }
 
     /// <summary>

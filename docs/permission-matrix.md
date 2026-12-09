@@ -9,6 +9,14 @@ Convencion de nombres:
 - `Manage` cuando una pantalla mezcla varias operaciones administrativas.
 - Verbos especificos solo cuando la accion tiene riesgo operativo propio, por ejemplo `Close`, `Cancel`, `Generate`, `Retry`.
 
+## Cuenta personal
+
+| Acceso | Descripcion | Menu / pantalla | Endpoint |
+| --- | --- | --- | --- |
+| Sesion autenticada, cuenta propia | Cambiar el PIN operativo verificando el actual; no permite elegir otro usuario ni sucursal | App Meseros > Mi cuenta > Cambiar PIN | `POST /api/auth/change-pin` |
+
+No requiere `Admin.Users.Update`. El usuario y la sucursal se obtienen del JWT y la cuenta debe seguir activa. Se admiten PIN de cuatro digitos ASCII, con confirmacion y PIN nuevo diferente del actual. Maximo cinco solicitudes cada cinco minutos por cuenta y sucursal. Se reutiliza `KdsPinHash` (tambien usado por Inventario y Estaciones); no se registra el PIN en texto plano ni se modifica la contrasena o los permisos. Las sesiones actuales siguen validas; los siguientes ingresos deben usar el PIN nuevo. Si no existe un PIN configurado o se olvido, debe restablecerlo un administrador por la accion existente.
+
 ## Administracion
 
 | Permiso | Descripcion | Menu / pantalla | Endpoints principales |

@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/network/api_error.dart';
-import '../../../auth/presentation/providers/auth_controller.dart';
+import '../../../auth/presentation/widgets/account_menu.dart';
 import '../../data/models/order_models.dart';
 import '../../data/services/order_api_service.dart';
 import '../widgets/restaurant_tables_grid.dart';
@@ -112,11 +111,6 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     await _loadTables();
   }
 
-  Future<void> _logout() async {
-    await ref.read(authControllerProvider.notifier).logout();
-    if (mounted) context.go('/login');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -129,11 +123,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
             onPressed: _loadTables,
             icon: const Icon(Icons.refresh_rounded),
           ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: _logout,
-            icon: const Icon(Icons.logout_rounded),
-          ),
+          const AccountMenu(),
         ],
       ),
       body: _buildBody(),

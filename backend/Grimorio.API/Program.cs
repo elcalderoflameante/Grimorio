@@ -181,6 +181,8 @@ builder.Services.AddSingleton<IAuthorizationHandler, Grimorio.API.Authorization.
 
 // === Authorization policies ===
 builder.Services.AddRateLimiter(options => {
+    options.AddPolicy(Grimorio.API.Authorization.OwnPinRateLimit.PolicyName,
+        Grimorio.API.Authorization.OwnPinRateLimit.Partition);
     options.AddPolicy("kiosk-waiter", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions {
             PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0,
