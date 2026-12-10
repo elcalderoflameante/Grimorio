@@ -40,7 +40,7 @@ public static partial class CustomerIdentity
 
     public static bool ValidCedula(string number)
     {
-        if (!Digits10().IsMatch(number) || !ValidProvince(number) || number[2] > '5') return false;
+        if (!Digits10().IsMatch(number) || !ValidProvince(number) || number[2] > '6') return false;
         if (number.StartsWith("30") && number[2] is not ('4' or '5')) return false;
         var sum = 0;
         for (var i = 0; i < 9; i++)

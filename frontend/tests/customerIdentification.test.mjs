@@ -18,9 +18,21 @@ test('detects and normalizes Ecuadorian IDs without losing leading zeros', () =>
 });
 test('cedula checksum, province and third digit validation', () => {
   assert.equal(validCustomerCedula(cedula('304123456')), true);
-  for (const value of ['0000000000', cedula('176123456'), cedula('300123456'), '1712345670']) {
+  for (const value of ['0000000000', cedula('177123456'), cedula('178123456'), cedula('179123456'), cedula('300123456'), cedula('306123456'), '1712345670']) {
     assert.ok(customerIdentificationError(value, 'Cedula'));
   }
+});
+
+test('accepts Ecuadorian resident cedulas with third digit six without skipping the checksum', () => {
+  const id = cedula('176123456');
+  assert.equal(validCustomerCedula(id), true);
+  assert.equal(detectCustomerId(id), 'Cedula');
+  assert.equal(customerIdentificationError(id, 'Cedula'), undefined);
+  assert.equal(customerIdentificationError(id, 'FinalConsumer'), undefined);
+  assert.equal(customerIdentificationError(` ${id.slice(0, 2)}-${id.slice(2)} `, 'Cedula'), undefined);
+  assert.ok(customerIdentificationError(id.slice(0, 9) + ((Number(id[9]) + 1) % 10), 'Cedula'));
+  assert.ok(customerIdentificationError(id.slice(1), 'Cedula'));
+  assert.equal(validCustomerCedula(cedula('256123456')), false);
 });
 test('RUC validates natural identities and allows modern public/private sequences', () => {
   for (const id of [cedula('171234567') + '001', '1793189906001', '0993366721001', '1760001550001']) {

@@ -10,7 +10,7 @@ export function detectCustomerId(value?: string | null): 'Cedula' | 'Ruc' | 'Fin
 export function validCustomerCedula(id: string): boolean {
   if (!/^[0-9]{10}$/.test(id)) return false;
   const province = Number(id.slice(0, 2));
-  if (!((province >= 1 && province <= 24) || province === 30) || Number(id[2]) > 5) return false;
+  if (!((province >= 1 && province <= 24) || province === 30) || Number(id[2]) > 6) return false;
   if (province === 30 && id[2] !== '4' && id[2] !== '5') return false;
   const sum = [...id.slice(0, 9)].reduce((total, char, index) => {
     const product = Number(char) * (index % 2 === 0 ? 2 : 1);

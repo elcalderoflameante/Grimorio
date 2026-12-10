@@ -30,10 +30,16 @@ internal static class CustomerIdentityChecks
         Check(CustomerIdentity.Validate("1760001550001", "Ruc").Type == TaxIdType.Ruc, "Public RUC");
         Check(CustomerIdentity.ValidCedula(Cedula("304123456")), "Consular cedula");
         Check(CustomerIdentity.ValidCedula(Cedula("010123456")), "Leading zero preserved");
+        var residentId = Cedula("176123456");
+        Check(CustomerIdentity.ValidCedula(residentId), "Resident cedula with third digit six");
+        Check(CustomerIdentity.Validate(residentId, "FinalConsumer").Type == TaxIdType.Cedula, "Resident cedula automatically classified");
+        Check(CustomerIdentity.Validate($" {residentId[..2]}-{residentId[2..]} ", "Cedula").Number == residentId, "Resident cedula normalization");
         Check(CustomerIdentity.Validate(" ab-123 ", "Passport").Number == "AB123", "Passport normalization");
         Check(CustomerIdentity.Validate("", "FinalConsumer").Number == null, "Anonymous final consumer");
         foreach (var invalid in new[] { (ci[..9] + (ci[9] == '0' ? '1' : '0'), "Cedula"),
-            ("0000000000", "Cedula"), (Cedula("176123456"), "Cedula"), (Cedula("300123456"), "Cedula"),
+            ("0000000000", "Cedula"), (Cedula("177123456"), "Cedula"), (Cedula("178123456"), "Cedula"), (Cedula("179123456"), "Cedula"),
+            (Cedula("300123456"), "Cedula"), (Cedula("306123456"), "Cedula"), (Cedula("256123456"), "Cedula"),
+            (residentId[..9] + ((residentId[9] - '0' + 1) % 10), "Cedula"), (residentId[1..], "Cedula"),
             (ci + "000", "Ruc"), (ci + "001", "undefined"), ("123", "Cedula"), ("", "Ruc"), ("a", "Passport") })
         {
             try { CustomerIdentity.Validate(invalid.Item1, invalid.Item2); throw new Exception("Invalid ID accepted"); }
@@ -61,6 +67,9 @@ internal static class CustomerIdentityChecks
             catch (InvalidOperationException) { Check(true, label); }
         }
         var first = await Create(ci);
+        var resident = await Create(residentId);
+        Check(resident.TaxId == residentId && resident.TaxIdType == "Cedula", "Creation stores resident as cedula");
+        await Reject(async () => { await Create(residentId); }, "Resident cedula still prevents duplicate registration");
         Check(first.TaxId == ci && first.TaxIdType == "Cedula", "Creation stores canonical identity");
         await Reject(async () => { await Create(ci); }, "Reject duplicate");
         await Reject(async () => { await Create(ci[..2] + "-" + ci[2..]); }, "Reject formatted duplicate");
