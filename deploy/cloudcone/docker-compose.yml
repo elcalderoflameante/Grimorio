@@ -47,6 +47,7 @@ services:
       LoyaltyWhatsApp__Enabled: ${LOYALTY_WHATSAPP_ENABLED:-false}
       LoyaltyWhatsApp__Mode: ${LOYALTY_WHATSAPP_MODE:-Production}
       LoyaltyWhatsApp__PublicBranchId: ${LOYALTY_WHATSAPP_BRANCH_ID:-00000000-0000-0000-0000-000000000000}
+      PublicMenu__BranchId: ${PUBLIC_MENU_BRANCH_ID:-${LOYALTY_WHATSAPP_BRANCH_ID:-}}
       LoyaltyWhatsApp__TestPhoneNumberId: ${LOYALTY_WHATSAPP_TEST_PHONE_NUMBER_ID:-}
       LoyaltyWhatsApp__PhoneNumberId: ${LOYALTY_WHATSAPP_PHONE_NUMBER_ID:-}
       LoyaltyWhatsApp__BusinessAccountId: ${LOYALTY_WHATSAPP_BUSINESS_ACCOUNT_ID:-}
