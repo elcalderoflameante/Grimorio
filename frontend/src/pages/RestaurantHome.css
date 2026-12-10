@@ -243,3 +243,25 @@
 @media (max-width: 760px) {
   .caldero-hero .caldero-intro { font-size: 16px; }
 }
+
+.caldero-branch-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: center;
+  gap: 12px;
+  margin: 26px 0;
+}
+.caldero-branch-picker label { display: grid; gap: 4px; min-width: 0; }
+.caldero-branch-picker select {
+  max-width: 100%;
+  min-height: 50px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--caldero-cream);
+  background: #17110c;
+  border: 1px solid var(--caldero-gold);
+}
+.caldero-branch-picker button { background: transparent; }
+.caldero-branch-picker p { flex-basis: 100%; text-align: center; color: var(--caldero-muted); }
+.caldero-branch-picker p:empty { display: none; }

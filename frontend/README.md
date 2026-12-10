@@ -59,4 +59,4 @@ src/
 - Evitar reintroducir nombres `*Service` para clientes HTTP del frontend.
 - Registrar cambios importantes del modulo en `CHANGELOG.md` raiz.
 
-La carta consulta GET /api/menu/public. Configura PublicMenu__BranchId en el backend con la sucursal que se quiere publicar. Si no se configura, se usa LoyaltyWhatsApp__PublicBranchId cuando existe. Aplica la migracion AddPublicMenuVisibility antes de usar el formulario. En el ERP, activa Mostrar en la web en cada plato que quieras publicar. La carta usa el precio guardado y muestra la disponibilidad para venta.
+La carta lista las sucursales activas con menú público habilitado y consulta los platos marcados como «Mostrar en la web» del local seleccionado. En CloudCone, configura `PUBLIC_MENU_BRANCH_ID` para elegir el local predeterminado. Si no apunta a una sucursal publicada, se usa la primera por nombre. La búsqueda opcional usa las coordenadas guardadas en el ERP y recomienda un local dentro de 5 km en línea recta. La ubicación se calcula en el navegador. Solo la elección manual se recuerda entre visitas. Se requiere la migración existente `AddPublicMenuVisibility`.

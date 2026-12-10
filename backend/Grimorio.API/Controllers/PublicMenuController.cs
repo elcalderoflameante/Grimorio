@@ -9,17 +9,44 @@ namespace Grimorio.API.Controllers;
 [ApiController, AllowAnonymous, Route("api/menu/public")]
 public sealed class PublicMenuController(GrimorioDbContext db, IConfiguration configuration) : ControllerBase
 {
-    [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken ct)
+    private IQueryable<Grimorio.Domain.Entities.Organization.Branch> PublishedBranches() =>
+        db.Branches.AsNoTracking().Where(branch => branch.IsActive && branch.PublicMenuEnabled && !branch.IsDeleted);
+
+    private Guid DefaultBranchId()
     {
-        var branchSetting = configuration["PublicMenu:BranchId"] ?? configuration["LoyaltyWhatsApp:PublicBranchId"];
-        if (!Guid.TryParse(branchSetting, out var branchId) || branchId == Guid.Empty)
-            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        var configured = configuration["PublicMenu:BranchId"];
+        if (Guid.TryParse(configured, out var id) && id != Guid.Empty) return id;
+        return Guid.TryParse(configuration["LoyaltyWhatsApp:PublicBranchId"], out id) ? id : Guid.Empty;
+    }
+
+    [HttpGet("branches")]
+    public async Task<IActionResult> GetBranches(CancellationToken ct)
+    {
+        var preferred = DefaultBranchId();
+        var branches = await PublishedBranches()
+            .OrderByDescending(branch => branch.Id == preferred).ThenBy(branch => branch.Name).ThenBy(branch => branch.Id)
+            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude })
+            .ToListAsync(ct);
+        return Ok(new { DefaultBranchId = branches.FirstOrDefault()?.Id, Branches = branches });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Get([FromQuery] Guid? branchId, CancellationToken ct)
+    {
+        var preferred = DefaultBranchId();
+        var published = PublishedBranches();
+        var selected = branchId ?? await published
+            .OrderByDescending(branch => branch.Id == preferred).ThenBy(branch => branch.Name).ThenBy(branch => branch.Id)
+            .Select(branch => (Guid?)branch.Id).FirstOrDefaultAsync(ct);
+
+        if (selected is null) return Ok(Array.Empty<object>());
+        if (branchId.HasValue && !await published.AnyAsync(branch => branch.Id == selected, ct))
+            return NotFound();
 
         var items = await db.MenuItems.AsNoTracking()
-            .Where(item => item.BranchId == branchId && item.ShowOnWebsite && item.IsActive && !item.IsDeleted
+            .Where(item => item.BranchId == selected && item.ShowOnWebsite && item.IsActive && !item.IsDeleted
                 && item.SaleVisibility == MenuItemSaleVisibility.MenuAndPromotions
-                && item.Category != null && item.Category.BranchId == branchId
+                && item.Category != null && item.Category.BranchId == selected
                 && item.Category.IsActive && !item.Category.IsDeleted)
             .OrderBy(item => item.Category!.Order).ThenBy(item => item.Category!.Name)
             .ThenBy(item => item.DisplayOrder).ThenBy(item => item.Name).ThenBy(item => item.Id)

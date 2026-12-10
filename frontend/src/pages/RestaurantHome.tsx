@@ -18,24 +18,119 @@ type PublicMenuItem = {
 const money = new Intl.NumberFormat('es-EC', { style: 'currency', currency: 'USD' });
 const menuUrl = `${(import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')}/menu/public`;
 
+type PublicBranch = {
+  id: string;
+  name: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+type BranchDirectory = { defaultBranchId: string | null; branches: PublicBranch[] };
+
+const branchPreference = 'caldero-menu-branch';
+
+function readSavedBranch() {
+  try { return localStorage.getItem(branchPreference) ?? ''; }
+  catch { return ''; }
+}
+
+async function fetchPublic<T>(url: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal, credentials: 'omit' });
+  if (!response.ok) throw new Error('Public menu unavailable');
+  return response.json();
+}
+
+function nearestBranch(branches: PublicBranch[], latitude: number, longitude: number) {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  let best: PublicBranch | undefined;
+  let bestDistance = 5;
+
+  for (const branch of branches) {
+    if (branch.latitude === null || branch.longitude === null
+      || Math.abs(branch.latitude) > 90 || Math.abs(branch.longitude) > 180) continue;
+
+    const a = Math.sin(radians(branch.latitude - latitude) / 2) ** 2
+      + Math.cos(radians(latitude)) * Math.cos(radians(branch.latitude))
+      * Math.sin(radians(branch.longitude - longitude) / 2) ** 2;
+    const distance = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+    if (distance <= 5 && (!best || distance < bestDistance)) {
+      best = branch;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 export default function RestaurantHome() {
   const [category, setCategory] = useState<string | null>(null);
+  const [directory, setDirectory] = useState<BranchDirectory | null>(null);
+  const [branchId, setBranchId] = useState('');
   const [menu, setMenu] = useState<PublicMenuItem[] | null>(null);
   const [menuError, setMenuError] = useState(false);
+  const [locationStatus, setLocationStatus] = useState('');
+  const [locating, setLocating] = useState(false);
+  const locationRequest = useRef(0);
+  const branch = directory?.branches.find(item => item.id === branchId);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(menuUrl, { signal: controller.signal, credentials: 'omit' })
-      .then(async response => {
-        if (!response.ok) throw new Error('Menu unavailable');
-        const items: PublicMenuItem[] = await response.json();
-        setMenu(items);
+    fetchPublic<BranchDirectory>(`${menuUrl}/branches`, controller.signal)
+      .then(result => {
+        if (controller.signal.aborted) return;
+        const saved = readSavedBranch();
+        setBranchId(result.branches.some(item => item.id === saved) ? saved : result.defaultBranchId ?? '');
+        setDirectory(result);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setMenuError(true);
-      });
-    return () => controller.abort();
+      .catch(() => { if (!controller.signal.aborted) setMenuError(true); });
+    return () => {
+      controller.abort();
+      locationRequest.current++;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!branchId) return;
+    const controller = new AbortController();
+    fetchPublic<PublicMenuItem[]>(`${menuUrl}?branchId=${encodeURIComponent(branchId)}`, controller.signal)
+      .then(items => { if (!controller.signal.aborted) setMenu(items); })
+      .catch(() => { if (!controller.signal.aborted) setMenuError(true); });
+    return () => controller.abort();
+  }, [branchId]);
+
+  function changeBranch(id: string) {
+    if (id === branchId) return;
+    setMenu(null);
+    setMenuError(false);
+    setCategory(null);
+    setBranchId(id);
+  }
+
+  function findNearest() {
+    if (!directory?.defaultBranchId) return;
+    const fallback = directory.defaultBranchId;
+    const request = ++locationRequest.current;
+    const finish = (id: string, message: string) => {
+      if (request !== locationRequest.current) return;
+      changeBranch(id);
+      setLocating(false);
+      setLocationStatus(message);
+    };
+    const unavailable = () => finish(fallback, 'No pudimos obtener tu ubicación. Mostramos la sucursal predeterminada.');
+    if (!navigator.geolocation) {
+      unavailable();
+      return;
+    }
+    setLocating(true);
+    setLocationStatus('Buscando sucursales cercanas…');
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      const nearest = nearestBranch(directory.branches, coords.latitude, coords.longitude);
+      finish(nearest?.id ?? fallback, nearest
+        ? `Sucursal cercana: ${nearest.name}.`
+        : 'No encontramos sucursales dentro de 5 km. Mostramos la sucursal predeterminada.');
+    }, unavailable, { timeout: 8000, maximumAge: 60000 });
+  }
+
   const [menuOpen, setMenuOpen] = useState(false);
   const heroVideo = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -108,12 +203,34 @@ export default function RestaurantHome() {
         </div>
         <section className="caldero-section" id="sabores" aria-labelledby="flavors-title">
           <div className="caldero-section-heading"><div><p className="caldero-eyebrow">EL GRIMORIO DE SABORES</p><h2 id="flavors-title">Nuestros Sabores</h2></div><p>Algo salado. Algo dulce. Algo para brindar.<br />Cada encuentro tiene su combinación.</p></div>
+          {branch && <div className="caldero-branch-picker">
+            <label>
+              Cambiar sucursal
+              <select value={branchId} onChange={event => {
+                locationRequest.current++;
+                setLocating(false);
+                setLocationStatus('');
+                const id = event.target.value;
+                try { localStorage.setItem(branchPreference, id); } catch { /* Storage may be disabled. */ }
+                changeBranch(id);
+              }}>
+                {directory?.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            {directory?.branches.some(item => item.latitude !== null && item.longitude !== null)
+              && <button type="button" className="caldero-outline-button" disabled={locating} onClick={findNearest}>
+                Buscar la más cercana
+              </button>}
+            {branch.address && <p>{branch.address}</p>}
+            <p role="status">{locationStatus}</p>
+          </div>}
           {categories.length > 0 && <div className="caldero-filters" role="group" aria-label="Categorías de la carta">
             <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>Todo</button>
             {categories.map(name => <button type="button" key={name} aria-pressed={activeCategory === name} onClick={() => setCategory(name)}>{name}</button>)}
           </div>}
           <p className={menu?.length ? 'caldero-sr-only' : 'caldero-menu-note'} role="status">
             {menuError ? 'No pudimos cargar la carta. Puedes consultarla por WhatsApp.'
+              : directory && !branch ? 'Todavía no hay sucursales con carta publicada.'
               : !menu ? 'Cargando la carta…'
               : !menu.length ? 'La carta aún no está disponible en línea.'
               : `${visibleDishes.length} opciones.`}
