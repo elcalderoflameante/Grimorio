@@ -197,6 +197,30 @@ public class CustomerDto
     public bool IsActive { get; set; }
 }
 
+public class SalesPageDto
+{
+    public int TotalCount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public List<OrderPaymentDto> Items { get; set; } = [];
+    public List<SalesMethodTotalDto> MethodTotals { get; set; } = [];
+    public List<SalesFilterOptionDto> Cashiers { get; set; } = [];
+    public List<SalesFilterOptionDto> Registers { get; set; } = [];
+}
+
+public class SalesMethodTotalDto
+{
+    public Guid MethodId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Color { get; set; } = "#1677ff";
+    public decimal Total { get; set; }
+}
+
+public class SalesFilterOptionDto
+{
+    public Guid Id { get; set; }
+    public string Label { get; set; } = string.Empty;
+}
+
 public class CustomerSalesDto
 {
     public int TotalCount { get; set; }

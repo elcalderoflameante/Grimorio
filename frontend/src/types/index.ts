@@ -2186,6 +2186,15 @@ export interface PaymentLineDto {
   employeeName?: string;
 }
 
+export interface SalesPageDto {
+  totalCount: number;
+  totalAmount: number;
+  items: OrderPaymentDto[];
+  methodTotals: { methodId: string; name: string; color: string; total: number }[];
+  cashiers: { id: string; label: string }[];
+  registers: { id: string; label: string }[];
+}
+
 export interface OrderPaymentDto {
   deliveryFee?: number;
   cashSessionStatus?: 'Open' | 'Closed';

@@ -11,10 +11,14 @@ La fecha de esta lista corresponde al **cobro**, presentada en la zona horaria
 de la sucursal. No es la fecha de importación de una compra ni necesariamente
 la de autorización de una factura.
 
-Los indicadores y totales por medio corresponden a las filas cargadas que pasan
-los filtros. La consulta solicita hasta **200 cobros**: para períodos con mayor
-volumen reduce el rango y no uses esta vista como un consolidado ilimitado.
-La paginación de la tabla distribuye las filas cargadas, no solicita todo el histórico.
+Los indicadores y totales por medio incluyen **todos los cobros del rango y los
+filtros seleccionados**, no solamente la página visible. La tabla consulta cada
+página al servidor y permite recorrer el período completo, sin el antiguo límite
+de 200 cobros. Cambiar de página no cambia los totales; cambiar fechas o filtros
+vuelve a la primera página. Las opciones de caja y cajero abarcan todo el rango.
+
+Si la consulta falla, la pantalla muestra un error y no conserva los importes
+de una consulta anterior como si fueran el resultado del nuevo filtro.
 
 En una cuenta dividida, una orden puede aparecer en varios cobros. Por eso
 **Transacciones** cuenta cobros y no necesariamente mesas u órdenes distintas.

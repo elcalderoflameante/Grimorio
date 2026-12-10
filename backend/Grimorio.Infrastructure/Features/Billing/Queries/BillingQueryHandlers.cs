@@ -403,8 +403,7 @@ public class GetSalesHandler : IRequestHandler<GetSalesQuery, List<OrderPaymentD
 
     public async Task<List<OrderPaymentDto>> Handle(GetSalesQuery req, CancellationToken ct)
     {
-        var query = _db.OrderPayments
-            .AsNoTracking()
+        var query = SalesQueryFilter.Apply(_db.OrderPayments.AsNoTracking(), req)
             .Include(p => p.Lines).ThenInclude(l => l.Config)
             .Include(p => p.Lines).ThenInclude(l => l.EmployeeConsumption).ThenInclude(c => c!.Employee)
             .Include(p => p.Items).ThenInclude(i => i.OrderItem).ThenInclude(i => i!.MenuItem)
@@ -412,12 +411,7 @@ public class GetSalesHandler : IRequestHandler<GetSalesQuery, List<OrderPaymentD
                 .ThenInclude(i => i!.ModifierSelections.Where(s => !s.IsDeleted))
             .Include(p => p.Customer)
             .Include(p => p.CashSession).ThenInclude(s => s!.CashRegister)
-            .Include(p => p.Order).ThenInclude(o => o!.Table)
-            .Where(p => p.BranchId == req.BranchId && !p.IsDeleted);
-
-        if (req.FromUtc.HasValue) query = query.Where(p => p.PaidAt >= req.FromUtc.Value);
-        if (req.ToUtc.HasValue) query = query.Where(p => p.PaidAt <= req.ToUtc.Value);
-        if (req.CustomerId.HasValue) query = query.Where(p => p.CustomerId == req.CustomerId.Value);
+            .Include(p => p.Order).ThenInclude(o => o!.Table);
 
         var payments = await query
             .AsSplitQuery()

@@ -925,6 +925,8 @@ export const cashApi = {
     apiClient.get<ThermalReceiptDto>(`/cash/pagos/${paymentId}/ticket-80mm`),
   payOrder: (orderId: string, dto: AddOrderPaymentDto): Promise<AxiosResponse<OrderPaymentDto>> =>
     apiClient.post<OrderPaymentDto>(`/cash/cobrar/${orderId}`, dto),
+  getSalesPage: (params: { from?: string; to?: string; page: number; pageSize: number; cashRegisterId?: string; cashierId?: string; documentType?: string }, signal?: AbortSignal): Promise<AxiosResponse<import('../types').SalesPageDto>> =>
+    apiClient.get('/cash/ventas/paged', { params, signal }),
   getSales: (params?: { from?: string; to?: string; pageSize?: number }): Promise<AxiosResponse<OrderPaymentDto[]>> =>
     apiClient.get<OrderPaymentDto[]>('/cash/ventas', { params }),
   getSalesProfitability: (params?: { from?: string; to?: string; cashRegisterId?: string }): Promise<AxiosResponse<SalesProfitabilityReportDto>> =>

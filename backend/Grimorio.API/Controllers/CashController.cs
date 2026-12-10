@@ -296,6 +296,22 @@ public class CashController : ControllerBase
         }));
     }
 
+    [Authorize(Policy = "Billing.Cash.View")]
+    [HttpGet("ventas/paged")]
+    public async Task<IActionResult> GetSalesPage([FromQuery] DateTime? from, [FromQuery] DateTime? to,
+        CancellationToken ct, [FromQuery] int page = 1, [FromQuery] int pageSize = 25,
+        [FromQuery] Guid? cashRegisterId = null, [FromQuery] Guid? cashierId = null, [FromQuery] string? documentType = null)
+    {
+        if (!TryGetBranchId(out var branchId)) return Unauthorized();
+        try
+        {
+            return Ok(await _mediator.Send(new GetSalesPageQuery { BranchId = branchId, FromUtc = from, ToUtc = to,
+                Page = page, PageSize = pageSize, CashRegisterId = cashRegisterId, CashierId = cashierId,
+                DocumentType = documentType }, ct));
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     // ── Cobro de orden ────────────────────────────────────────────────────────
 
     [Authorize(Policy = "Billing.Cash.View")]

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { App as AntApp, Table, Tag, Space, Typography, Button, DatePicker, Row, Col, Statistic, Descriptions, Select, Tooltip } from 'antd';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { App as AntApp, Alert, Table, Tag, Space, Typography, Button, DatePicker, Row, Col, Statistic, Descriptions, Select, Tooltip } from 'antd';
 import { BankOutlined, FileProtectOutlined, GiftOutlined, PrinterOutlined, ReloadOutlined, UserOutlined, SwapOutlined, QuestionCircleOutlined } from '@ant-design/icons';
 import { helpEnabled } from '../../services/help';
 import CorrectPaymentMethodModal from './CorrectPaymentMethodModal';
@@ -7,7 +7,8 @@ import ConvertSaleNoteModal from './ConvertSaleNoteModal';
 import SaleTipModal from './SaleTipModal';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
-import type { OrderPaymentDto, PaymentLineDto } from '../../types';
+import type { OrderPaymentDto, PaymentLineDto, SalesPageDto } from '../../types';
+import { formatError } from '../../utils/errorHandler';
 import { cashApi } from '../../services/api';
 import { GenerateInvoiceButton } from './ElectronicInvoices';
 import { printThermalReceipt } from '../../utils/thermalReceiptPrinter';
@@ -16,6 +17,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
+const emptySales: SalesPageDto = { items: [], totalCount: 0, totalAmount: 0, methodTotals: [], cashiers: [], registers: [] };
 
 const formatMoney = (v: number) => `$${v.toFixed(2)}`;
 
@@ -125,7 +127,11 @@ export default function SalesHistory() {
   const [tipSale, setTipSale] = useState<{ id: string; orderNumber: number } | null>(null);
   const [noteToInvoice, setNoteToInvoice] = useState<OrderPaymentDto | null>(null);
   const [paymentToCorrect, setPaymentToCorrect] = useState<OrderPaymentDto | null>(null);
-  const [sales, setSales] = useState<OrderPaymentDto[]>([]);
+  const [data, setData] = useState<SalesPageDto>(emptySales);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [error, setError] = useState('');
+  const request = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const [cashierFilter, setCashierFilter] = useState<string>();
   const [registerFilter, setRegisterFilter] = useState<string>();
@@ -136,22 +142,33 @@ export default function SalesHistory() {
   ]);
 
   const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
+    setError('');
+    setData(previous => ({ ...emptySales, cashiers: previous.cashiers, registers: previous.registers }));
     try {
       const [from, to] = dateRange;
       const range = branchDateRangeToUtcIso([from, to]);
-      const res = await cashApi.getSales({
+      const res = await cashApi.getSalesPage({
         from: range.from,
         to: range.to,
-        pageSize: 200,
-      });
-      setSales(res.data);
+        page, pageSize, cashRegisterId: registerFilter, cashierId: cashierFilter, documentType: documentFilter,
+      }, controller.signal);
+      if (!controller.signal.aborted) {
+        setData(res.data);
+        const lastPage = Math.max(1, Math.ceil(res.data.totalCount / pageSize));
+        if (page > lastPage) setPage(lastPage);
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) setError(formatError(e));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [dateRange]);
+  }, [dateRange, page, pageSize, registerFilter, cashierFilter, documentFilter]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); return () => request.current?.abort(); }, [load]);
 
   const handlePrint = useCallback(async (paymentId: string) => {
     try {
@@ -163,35 +180,8 @@ export default function SalesHistory() {
     }
   }, [message]);
 
-  const cashierOptions = Array.from(new Set(sales.map(s => s.cashierName).filter(Boolean) as string[]))
-    .sort()
-    .map(name => ({ value: name, label: name }));
-
-  const registerOptions = Array.from(
-    new Map(sales
-      .filter(s => s.cashRegisterId)
-      .map(s => [s.cashRegisterId!, {
-        value: s.cashRegisterId!,
-        label: s.cashRegisterCode ? `${s.cashRegisterName} (${s.cashRegisterCode})` : s.cashRegisterName ?? 'Caja',
-      }])).values()
-  );
-
-  const filteredSales = sales.filter(s => {
-    if (cashierFilter && s.cashierName !== cashierFilter) return false;
-    if (registerFilter && s.cashRegisterId !== registerFilter) return false;
-    if (documentFilter && s.documentType !== documentFilter) return false;
-    return true;
-  });
-
-  const totalVentas = filteredSales.reduce((s, p) => s + p.orderAmount, 0);
-
-  const methodTotals = filteredSales
-    .flatMap(p => p.lines)
-    .reduce<Record<string, { name: string; color: string; total: number }>>((acc, l) => {
-      if (!acc[l.methodId]) acc[l.methodId] = { name: l.methodName, color: l.methodColor, total: 0 };
-      acc[l.methodId].total += l.netAmount;
-      return acc;
-    }, {});
+  const cashierOptions = data.cashiers.map(option => ({ value: option.id, label: option.label }));
+  const registerOptions = data.registers.map(option => ({ value: option.id, label: option.label }));
 
   return (
     <div>
@@ -201,7 +191,7 @@ export default function SalesHistory() {
           {helpEnabled && <Button icon={<QuestionCircleOutlined />} href="/ayuda/ventas-consultar" target="_blank" rel="noopener noreferrer">Ayuda del módulo</Button>}
           <RangePicker
             value={dateRange}
-            onChange={(v) => setDateRange(v ? [v[0], v[1]] : [null, null])}
+            onChange={(v) => { setPage(1); setDateRange(v ? [v[0], v[1]] : [null, null]); }}
             format="DD/MM/YYYY"
             allowClear={false}
             style={{ width: 280, maxWidth: '100%' }}
@@ -209,25 +199,28 @@ export default function SalesHistory() {
           <Select
             allowClear
             placeholder="Caja"
+            aria-label="Filtrar ventas por caja"
             style={{ width: 180 }}
             value={registerFilter}
-            onChange={setRegisterFilter}
+            onChange={value => { setPage(1); setRegisterFilter(value); }}
             options={registerOptions}
           />
           <Select
             allowClear
             placeholder="Cajero"
+            aria-label="Filtrar ventas por cajero"
             style={{ width: 180 }}
             value={cashierFilter}
-            onChange={setCashierFilter}
+            onChange={value => { setPage(1); setCashierFilter(value); }}
             options={cashierOptions}
           />
           <Select
             allowClear
             placeholder="Documento"
+            aria-label="Filtrar ventas por documento"
             style={{ width: 150 }}
             value={documentFilter}
-            onChange={setDocumentFilter}
+            onChange={value => { setPage(1); setDocumentFilter(value); }}
             options={[
               { value: 'NotaDeVenta', label: 'Nota de venta' },
               { value: 'Factura', label: 'Factura' },
@@ -237,16 +230,17 @@ export default function SalesHistory() {
         </Space>
       </div>
 
+      {error && <Alert type="error" showIcon title="No se pudieron cargar las ventas" description={error} style={{ marginBottom: 16 }} />}
       {/* Resumen del período */}
       <Row gutter={[16, 16]} style={{ marginBottom: 20 }}>
         <Col xs={12} md={6}>
-          <Statistic title="Total cobrado" value={totalVentas} prefix="$" precision={2} />
+          <Statistic title="Total cobrado" value={data.totalAmount} loading={loading} prefix="$" precision={2} />
         </Col>
         <Col xs={12} md={6}>
-          <Statistic title="Transacciones" value={filteredSales.length} />
+          <Statistic title="Transacciones" value={data.totalCount} loading={loading} />
         </Col>
-        {Object.values(methodTotals).map(m => (
-          <Col xs={12} md={6} key={m.name}>
+        {data.methodTotals.map(m => (
+          <Col xs={12} md={6} key={m.methodId}>
             <Statistic
               title={m.name}
               value={m.total}
@@ -260,11 +254,12 @@ export default function SalesHistory() {
 
       <Table
         size="small"
-        dataSource={filteredSales}
+        dataSource={data.items}
         rowKey="id"
         loading={loading}
         scroll={{ x: 1400 }}
-        pagination={{ defaultPageSize: 25, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+        pagination={{ current: page, pageSize, total: data.totalCount, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'],
+          showTotal: total => `${total} transacciones`, onChange: (current, size) => { setPage(size !== pageSize ? 1 : current); setPageSize(size); } }}
         expandable={{
           expandedRowRender: (r) => <PaymentDetail payment={r} />,
         }}

@@ -73,12 +73,27 @@ public class GetThermalReceiptQuery : IRequest<ThermalReceiptDto?>
 
 public class GetSalesQuery : IRequest<List<OrderPaymentDto>>
 {
+    public Guid? CashRegisterId { get; set; }
+    public Guid? CashierId { get; set; }
+    public string? DocumentType { get; set; }
     public Guid BranchId { get; set; }
     public Guid? CustomerId { get; set; }
     public int Page { get; set; } = 1;
     public DateTime? FromUtc { get; set; }
     public DateTime? ToUtc { get; set; }
     public int PageSize { get; set; } = 100;
+}
+
+public class GetSalesPageQuery : IRequest<SalesPageDto>
+{
+    public Guid BranchId { get; set; }
+    public DateTime? FromUtc { get; set; }
+    public DateTime? ToUtc { get; set; }
+    public Guid? CashRegisterId { get; set; }
+    public Guid? CashierId { get; set; }
+    public string? DocumentType { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
 }
 
 public class GetCustomerSalesQuery : IRequest<CustomerSalesDto?>
