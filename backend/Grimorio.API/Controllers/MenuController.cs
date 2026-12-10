@@ -164,7 +164,7 @@ public class MenuController : ControllerBase
             BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
             Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
             InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
-            DisplayOrder = dto.DisplayOrder,
+            DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
             SaleVisibility = dto.SaleVisibility,
             StationId = dto.StationId, TaxRateId = dto.TaxRateId,
         });
@@ -182,7 +182,7 @@ public class MenuController : ControllerBase
             Id = id, BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
             Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
             InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
-            DisplayOrder = dto.DisplayOrder,
+            DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
             IsActive = dto.IsActive, AvailableForSale = dto.AvailableForSale,
             SaleVisibility = dto.SaleVisibility,
             StationId = dto.StationId, TaxRateId = dto.TaxRateId,

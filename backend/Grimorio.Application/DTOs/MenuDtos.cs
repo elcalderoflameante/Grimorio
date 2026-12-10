@@ -43,6 +43,7 @@ public class MenuItemDto
     public string? ImageUrl { get; set; }
     public string? ThumbnailUrl => Features.Menu.MenuImageUrls.Thumbnail(ImageUrl);
     public decimal Price { get; set; }
+    public bool? ShowOnWebsite { get; set; }
     public int DisplayOrder { get; set; }
     public bool IsActive { get; set; }
     public bool AvailableForSale { get; set; }
@@ -99,6 +100,7 @@ public class CreateMenuItemDto
     public string? InternalCode { get; set; }
     public string? ImageUrl { get; set; }
     public decimal Price { get; set; }
+    public bool? ShowOnWebsite { get; set; }
     public int DisplayOrder { get; set; }
     public string SaleVisibility { get; set; } = "MenuAndPromotions";
     public Guid? StationId { get; set; }
@@ -116,6 +118,7 @@ public class UpdateMenuItemDto
     public string? InternalCode { get; set; }
     public string? ImageUrl { get; set; }
     public decimal Price { get; set; }
+    public bool? ShowOnWebsite { get; set; }
     public int DisplayOrder { get; set; }
     public bool IsActive { get; set; }
     public bool AvailableForSale { get; set; }

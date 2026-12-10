@@ -4395,6 +4395,8 @@ namespace Grimorio.Infrastructure.Migrations
 
                     b.HasIndex("BranchId", "MenuCategoryId");
 
+                    b.Property<bool>("ShowOnWebsite").HasColumnType("boolean");
+
                     b.ToTable("MenuItems", "menu");
                 });
 

@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 Todos los cambios relevantes del proyecto se registran aqui.
 
@@ -8,6 +8,7 @@ El formato se basa en Keep a Changelog y Versionado Semantico.
 
 ### Cambiado
 
+- Web pública rediseñada como «Experiencia cinematográfica»: negro cálido y dorado, fotografías reales optimizadas, categorías de parrilla/bebidas/postres y video de portada silenciado con pausa y respeto a movimiento reducido; portada compacta sin repetir el video en el contenido. Conserva recompensas, contacto y acceso ERP.
 - Inventario Android 1.0.3+4 adopta el diseño de Meseros: morado oscuro, dorado, logo del restaurante y fuentes Cinzel/Lato incluidas en la APK. Pantallas de PIN, áreas, conteos, cantidades y actualizaciones unificadas, con adaptación a pantallas estrechas y texto ampliado.
 
 - Brasa se separa de la web QR: app Flutter de mesa con identidad de fantasía, conversación por texto y voz Android, avatar Three.js local, propuestas con modificadores, revisión de pedidos y solicitudes mediante el flujo existente del ERP. Solo desarrollo; vinculación durable del dispositivo, recuperación tras reinicios y publicación VIP pendientes.

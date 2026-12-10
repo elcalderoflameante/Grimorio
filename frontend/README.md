@@ -1,4 +1,4 @@
-﻿# Frontend Grimorio
+# Frontend Grimorio
 
 Aplicacion web administrativa para operaciones internas de Grimorio.
 
@@ -7,7 +7,8 @@ Aplicacion web administrativa para operaciones internas de Grimorio.
 - `/`: portada de El Caldero Flameante, adaptable a móvil, con selección de platos, experiencia, micheladas y contacto.
 - `/login` y `/dashboard`: acceso interno existente. `/mesa/:token`: atención QR existente.
 - Contenido y contacto: `src/pages/restaurantContent.ts`. El horario queda vacío hasta confirmación. WhatsApp usa el prefijo de Ecuador; las redes usan el identificador facilitado por el propietario. El mapa utiliza el enlace directo de Google Maps facilitado por el propietario.
-- Fotos: `public/restaurant/`. Pueden reemplazarse conservando los nombres o actualizando sus referencias. El logo y tres fotos son copias de los originales del propietario. `costillas-retocadas.png` es una variante generada con imagegen; consultar `docs/restaurant-images.md` para su prompt.
+- Diseño «Experiencia cinematográfica»: `src/pages/RestaurantHome.css`, con estilos limitados a la página pública, negro cálido, dorado y adaptación a móvil. Conserva el enlace condicional de recompensas y `VITE_ERP_APP_URL` para el acceso interno.
+- Fotos y video actuales: `public/restaurant/alquimia/`; derivados optimizados de los originales del propietario. Rutas y selección de platos en `restaurantContent.ts`. Video de 25 segundos con controles, imagen de portada y `preload="none"` (sin reproducción automática). Nombres descriptivos de platos, sin precios ni disponibilidad inventados. Consultar `docs/restaurant-images.md` para procedencia y conversión.
 - Esta primera fase es visual: no incluye carrito, pagos ni envío de pedidos al ERP. Los enlaces sociales y de mapa requieren comprobación del propietario antes de publicar.
 - Ejecutar `npm run dev` y abrir la raíz para revisar. La publicación en el dominio y su configuración DNS no forman parte del cambio local.
 
@@ -57,3 +58,5 @@ src/
 
 - Evitar reintroducir nombres `*Service` para clientes HTTP del frontend.
 - Registrar cambios importantes del modulo en `CHANGELOG.md` raiz.
+
+La carta consulta GET /api/menu/public. Configura PublicMenu__BranchId en el backend con la sucursal que se quiere publicar. Si no se configura, se usa LoyaltyWhatsApp__PublicBranchId cuando existe. Aplica la migracion AddPublicMenuVisibility antes de usar el formulario. En el ERP, activa Mostrar en la web en cada plato que quieras publicar. La carta usa el precio guardado y muestra la disponibilidad para venta.

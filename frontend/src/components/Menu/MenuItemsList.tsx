@@ -132,6 +132,7 @@ export default function MenuItemsList({ rewardCatalog = false }: { rewardCatalog
       form.setFieldsValue({
         isActive: true,
         availableForSale: true,
+        showOnWebsite: false,
         price: 0,
         displayOrder: 0,
         saleVisibility: rewardCatalog ? 'RewardsOnly' : 'MenuAndPromotions',
@@ -614,6 +615,7 @@ export default function MenuItemsList({ rewardCatalog = false }: { rewardCatalog
               style={{ marginBottom: 16, fontSize: 12 }}
             />
           )}
+          <Form.Item name="showOnWebsite" label="Mostrar en la web" valuePropName="checked"><Switch /></Form.Item>
           {editing && (
             <Space>
               <Form.Item name="isActive" label="Activo" valuePropName="checked"><Switch /></Form.Item>

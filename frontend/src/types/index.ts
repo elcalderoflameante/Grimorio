@@ -1190,6 +1190,7 @@ export interface CreateMenuCategoryDto {
 export type MenuItemSaleVisibility = 'MenuAndPromotions' | 'PromotionsOnly' | 'ComponentsOnly' | 'RewardsOnly';
 
 export interface MenuItemDto {
+  showOnWebsite?: boolean;
   isCombo?: boolean;
   comboComponents?: MenuComboComponentDto[];
   id: string;
@@ -1287,6 +1288,7 @@ export interface MenuItemProfitabilityDto {
 }
 
 export interface CreateMenuItemDto {
+  showOnWebsite?: boolean;
   isCombo?: boolean;
   comboComponents?: { componentItemId: string; quantity: number; modifierSelections?: FixedComboModifier[]; selectableModifierGroupIds?: string[] }[];
   menuCategoryId: string;

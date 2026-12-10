@@ -89,7 +89,7 @@ public class CreateItemMenuHandler : IRequestHandler<CreateMenuItemCommand, Menu
             GeneralName = MenuMapper.NormalizeGeneralName(req.GeneralName, req.Name),
             Description = req.Description,
             ImageUrl = req.ImageUrl, Price = req.Price,
-            DisplayOrder = req.DisplayOrder,
+            DisplayOrder = req.DisplayOrder, ShowOnWebsite = req.ShowOnWebsite ?? false,
             SaleVisibility = MenuMapper.ParseSaleVisibility(req.SaleVisibility),
             StationId = req.StationId, TaxRateId = req.TaxRateId,
         };
@@ -131,6 +131,7 @@ public class UpdateItemMenuHandler : IRequestHandler<UpdateMenuItemCommand, Menu
             _db, req.BranchId, item.Id, req.InternalCode, ct);
         item.Price = req.Price; item.IsActive = req.IsActive;
         item.DisplayOrder = req.DisplayOrder;
+        item.ShowOnWebsite = req.ShowOnWebsite ?? item.ShowOnWebsite;
         item.AvailableForSale = req.AvailableForSale;
         item.SaleVisibility = MenuMapper.ParseSaleVisibility(req.SaleVisibility);
         item.StationId = req.StationId;
@@ -665,7 +666,7 @@ internal static class MenuMapper
             CategoryName = categoryName, CategoryColor = categoriaColor,
             Name = item.Name, GeneralName = item.GeneralName, Description = item.Description,
             InternalCode = item.InternalCode, ImageUrl = item.ImageUrl, Price = item.Price,
-            DisplayOrder = item.DisplayOrder,
+            DisplayOrder = item.DisplayOrder, ShowOnWebsite = item.ShowOnWebsite,
             IsActive = item.IsActive, AvailableForSale = item.AvailableForSale,
             SaleVisibility = item.SaleVisibility.ToString(),
             TotalIngredients = totalIngredients,
