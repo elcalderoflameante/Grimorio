@@ -58,10 +58,10 @@ try {
       const row = table.locator('tr[data-row-key]').first();
       assert.ok((await row.innerText()).includes(articles[0].name));
       if (view !== 'movements') {
-        await page.getByPlaceholder('Buscar por nombre', { exact: true }).fill('Gaseosa');
+        await page.getByLabel('Buscar articulos por nombre o codigo', { exact: true }).fill('Gaseosa');
         assert.equal(await table.locator('tr[data-row-key]').count(), 1);
         assert.ok((await table.innerText()).includes(articles[1].name));
-        await page.getByPlaceholder('Buscar por nombre', { exact: true }).fill('');
+        await page.getByLabel('Buscar articulos por nombre o codigo', { exact: true }).fill('');
         assert.equal(await table.locator('tr[data-row-key]').count(), 2);
       }
       if (view === 'articles') {
@@ -73,7 +73,7 @@ try {
         await dialog.waitFor({ state: 'hidden' });
       }
       if (view === 'stock') {
-        assert.match(await row.innerText(), /-70.00 g/);
+        assert.match(await row.innerText(), /-70 g/);
         const numeric = await table.locator('td.inventory-quantity').evaluateAll(cells => cells.every(el => getComputedStyle(el).textAlign === 'right'));
         assert.ok(numeric, 'Quantities aligned right');
       }

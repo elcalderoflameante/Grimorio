@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Drawer, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { DownloadOutlined, PlusOutlined, ReloadOutlined, QuestionCircleOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, DatePicker, Drawer, Form, Input, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography, Grid, Checkbox, Tooltip } from 'antd';
+import { DownloadOutlined, PlusOutlined, ReloadOutlined, QuestionCircleOutlined, EyeOutlined, DeleteOutlined } from '@ant-design/icons';
 import { helpEnabled } from '../../services/help';
 import dayjs from 'dayjs';
 import { useAuth } from '../../context/useAuth';
@@ -9,12 +9,16 @@ import { staffInventoryCountsApi as api } from '../../services/staffInventoryCou
 import type { CountArea, CountCatalog, StaffCount } from '../../types/staffInventoryCounts';
 import { formatError } from '../../utils/errorHandler';
 import { formatBranchDateTime } from '../../utils/branchTimeZone';
+import { formatInventoryQuantity, normalizeInventorySearch } from '../../utils/inventoryPresentation';
+import './InventoryTables.css';
 
 const statuses: Record<string, string> = { Draft: 'Borrador', Submitted: 'Pendiente de revisión', Reviewed: 'Revisado', Dismissed: 'Descartado', RecountRequested: 'Reconteo solicitado', Recounted: 'Con reconteo enviado' };
 const days = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-const qty = (v: number | null) => v == null ? '—' : Number(v.toFixed(4)).toLocaleString('es-EC', { maximumFractionDigits: 4 });
+const qty = (v: number | null) => formatInventoryQuantity(v);
+const differenceLabel = (value: number | null) => value == null ? 'Sin comparar' : value < 0 ? 'Faltante' : value > 0 ? 'Sobrante' : 'Sin diferencia';
 
 export default function StaffInventoryCounts() {
+  const screens = Grid.useBreakpoint();
   const { hasPermission } = useAuth();
   const { message } = App.useApp();
   const canView = hasPermission(PERMISSIONS.inventory.countsView);
@@ -32,6 +36,9 @@ export default function StaffInventoryCounts() {
   const [saving, setSaving] = useState(false);
   const [decision, setDecision] = useState('Reviewed');
   const [notes, setNotes] = useState('');
+  const [search, setSearch] = useState('');
+  const [differenceFilter, setDifferenceFilter] = useState('all');
+  const [onlyDifferentLines, setOnlyDifferentLines] = useState(false);
   const [version, setVersion] = useState<string>();
   const [form] = Form.useForm<CountArea>();
   const load = useCallback(async () => {
@@ -71,24 +78,40 @@ export default function StaffInventoryCounts() {
     catch (e) { message.error(formatError(e)); } finally { setSaving(false); }
   };
   const showDetail = async (row: StaffCount) => {
-    try { setSelected((await api.detail(row.id)).data); setNotes(''); setDecision('Reviewed'); }
+    try { setSelected((await api.detail(row.id)).data); setNotes(''); setDecision('Reviewed'); setOnlyDifferentLines(false); }
     catch (e) { message.error(formatError(e)); }
   };
+  const filteredCounts = counts.filter(count => normalizeInventorySearch(`${count.areaName} ${count.counterName}`).includes(normalizeInventorySearch(search)) &&
+    (differenceFilter === 'all' || count.lines.some(line => line.difference != null &&
+      (differenceFilter === 'shortage' ? line.difference < 0 : differenceFilter === 'surplus' ? line.difference > 0 : line.difference !== 0))));
+  const reviewControls = canReview && selected?.status === 'Submitted' ? <Space orientation="vertical" style={{ width: '100%' }}>
+    <Select aria-label="Decision de revision" value={decision} onChange={setDecision} style={{ width: '100%' }} options={[
+      { value: 'Reviewed', label: 'Marcar como revisado' }, { value: 'Dismissed', label: 'Descartar con motivo' }, { value: 'RecountRequested', label: 'Solicitar nuevo conteo' },
+    ]} />
+    <Input.TextArea aria-label="Motivo de revision" value={notes} onChange={e => setNotes(e.target.value)} maxLength={2000} rows={2} placeholder="Motivo u observacion de la revision (obligatorio)" />
+    <Button type="primary" disabled={!notes.trim()} loading={saving} onClick={() => void review()}>Guardar revisión</Button>
+  </Space> : null;
   const countTable = <>
-    <Space wrap style={{ marginBottom: 16 }}>
+    <div className="inventory-filters">
       <DatePicker.RangePicker value={[dayjs(range[0]), dayjs(range[1])]} allowClear={false} onChange={values => {
         if (values?.[0] && values[1]) setRange([values[0].format('YYYY-MM-DD'), values[1].format('YYYY-MM-DD')]);
       }} />
       {tab === 'history' && <Select allowClear placeholder="Todos los estados" value={status} onChange={setStatus} style={{ width: 230 }} options={Object.entries(statuses).map(([value, label]) => ({ value, label }))} />}
-    </Space>
-    <Table<StaffCount> rowKey="id" loading={loading} dataSource={counts} scroll={{ x: 900 }} pagination={{ pageSize: 20 }}
+      <Input.Search aria-label="Buscar conteos" placeholder="Area o responsable" allowClear value={search} onChange={e => setSearch(e.target.value)} />
+      <Select aria-label="Filtrar diferencias de conteos" value={differenceFilter} onChange={setDifferenceFilter} options={[
+        { value: 'all', label: 'Todos los conteos' }, { value: 'different', label: 'Con diferencias' },
+        { value: 'shortage', label: 'Con faltantes' }, { value: 'surplus', label: 'Con sobrantes' },
+      ]} />
+    </div>
+    <Table<StaffCount> className="inventory-table" size="small" tableLayout="fixed" rowKey="id" loading={loading} dataSource={filteredCounts} scroll={screens.lg ? { x: 820 } : undefined} pagination={{ pageSize: 20 }}
       columns={[
-        { title: 'Fecha del conteo', dataIndex: 'businessDate' }, { title: 'Área', dataIndex: 'areaName' },
-        { title: 'Responsable del envío', dataIndex: 'counterName' },
-        { title: 'Estado', dataIndex: 'status', render: v => <Tag color={v === 'Submitted' ? 'orange' : undefined}>{statuses[v] ?? v}</Tag> },
-        { title: 'Diferencias', render: (_, x) => x.status === 'Draft' ? '—' : x.lines.filter(l => l.difference != null && l.difference !== 0).length },
-        { title: 'Enviado', render: (_, x) => x.submittedAt ? formatBranchDateTime(x.submittedAt) : '—' },
-        { title: '', render: (_, x) => <Button onClick={() => void showDetail(x)}>Revisar detalle</Button> },
+        { title: 'Conteo', key: 'count', render: (_, count) => <div><strong>{count.areaName}</strong>
+          <span className="inventory-detail">{count.businessDate} · {count.counterName}</span>
+          {!screens.lg && <Tag color={count.status === 'Submitted' ? 'orange' : undefined}>{statuses[count.status] ?? count.status}</Tag>}</div> },
+        { title: 'Estado', dataIndex: 'status', width: 170, responsive: ['lg'], render: v => <Tag color={v === 'Submitted' ? 'orange' : undefined}>{statuses[v] ?? v}</Tag> },
+        { title: 'Diferencias', width: 100, responsive: ['lg'], render: (_, x) => x.status === 'Draft' ? '—' : x.lines.filter(l => l.difference != null && l.difference !== 0).length },
+        { title: 'Enviado', width: 150, responsive: ['lg'], render: (_, x) => x.submittedAt ? formatBranchDateTime(x.submittedAt) : '—' },
+        { title: '', width: 72, fixed: 'right', render: (_, x) => <div className="inventory-actions"><Tooltip title="Revisar detalle"><Button aria-label={`Revisar conteo ${x.areaName} ${x.businessDate}`} icon={<EyeOutlined />} onClick={() => void showDetail(x)} /></Tooltip></div> },
       ]} />
     <Typography.Text type="secondary">Hasta 500 conteos por consulta. Usa el rango de fechas para consultar periodos anteriores.</Typography.Text>
   </>;
@@ -96,25 +119,26 @@ export default function StaffInventoryCounts() {
     <Typography.Paragraph>Asigna cada artículo y bodega a un área. Varias personas pueden contar la misma área con su propio PIN. Las cantidades se ingresan en la unidad base del artículo.</Typography.Paragraph>
     <Alert type="info" showIcon title="Acceso por PIN" description="Asigna el permiso «Realizar conteos del personal con PIN» al rol correspondiente y configura su PIN en Usuarios. Luego selecciona aquí las personas autorizadas para cada área." style={{ marginBottom: 16 }} />
     <Button type="primary" icon={<PlusOutlined />} onClick={() => edit()} style={{ marginBottom: 16 }}>Nueva área</Button>
-    <Table<CountArea> rowKey="id" dataSource={catalog?.areas} loading={loading} columns={[
-      { title: 'Área', dataIndex: 'name' }, { title: 'Responsables', render: (_, x) => x.userIds.map(id => catalog?.users.find(u => u.id === id)?.name ?? 'Usuario inactivo').join(', ') },
-      { title: 'Artículos', render: (_, x) => x.rules.length }, { title: 'Estado', render: (_, x) => x.isActive ? 'Activa' : 'Inactiva' },
-      { title: '', render: (_, x) => <Button onClick={() => edit(x)}>Editar</Button> },
+    <div className="inventory-filters"><Input.Search aria-label="Buscar areas de conteo" placeholder="Area o responsable" value={search} allowClear onChange={e => setSearch(e.target.value)} /></div>
+    <Table<CountArea> className="inventory-table" tableLayout="fixed" size="small" rowKey="id" dataSource={catalog?.areas.filter(area => normalizeInventorySearch(`${area.name} ${area.userIds.map(id => catalog.users.find(user => user.id === id)?.name ?? '').join(' ')}`).includes(normalizeInventorySearch(search)))} loading={loading} columns={[
+      { title: 'Área / responsables', render: (_, x) => <div><strong>{x.name}</strong><span className="inventory-detail">{x.userIds.map(id => catalog?.users.find(u => u.id === id)?.name ?? 'Usuario inactivo').join(', ')}</span></div> },
+      { title: 'Artículos', width: 80, render: (_, x) => x.rules.length }, { title: 'Estado', width: 88, render: (_, x) => x.isActive ? 'Activa' : 'Inactiva' },
+      { title: '', width: 72, render: (_, x) => <div className="inventory-actions"><Tooltip title="Editar area"><Button aria-label={`Editar area ${x.name}`} icon={<EyeOutlined />} onClick={() => edit(x)} /></Tooltip></div> },
     ]} />
   </>;
   return <div>
-    <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 16 }}>
+    <div className="inventory-toolbar">
       <Typography.Title level={4} style={{ margin: 0 }}>Conteos del personal</Typography.Title>
       <Space wrap>
         {helpEnabled && <Button icon={<QuestionCircleOutlined />} href={`/ayuda/${tab === 'config' ? 'inventario-configurar' : tab === 'download' ? 'inventario-instalar' : 'inventario-revisar'}`} target="_blank" rel="noopener noreferrer">Ayuda del módulo</Button>}
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>Actualizar</Button>
       </Space>
-    </Space>
+    </div>
     <Alert type="info" showIcon title="Los conteos no modifican el inventario" description="El personal cuenta antes del cierre y administración revisa por la mañana. Cada saldo de comparación queda guardado al registrar la cantidad. Si se necesita un ajuste, se registra por separado en Movimientos con la autorización correspondiente." style={{ marginBottom: 16 }} />
     {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
     <Tabs activeKey={tab} onChange={setTab} items={[
-      ...(canView ? [{ key: 'pending', label: 'Pendientes de revisión', children: countTable }, { key: 'history', label: 'Historial', children: countTable }] : []),
-      ...(canManage ? [{ key: 'config', label: 'Áreas y frecuencias', children: config }] : []),
+      ...(canView ? [{ key: 'pending', label: screens.md ? 'Pendientes de revisión' : 'Pendientes', children: countTable }, { key: 'history', label: 'Historial', children: countTable }] : []),
+      ...(canManage ? [{ key: 'config', label: screens.md ? 'Áreas y frecuencias' : 'Áreas', children: config }] : []),
       { key: 'download', label: 'Descargar app', children: <Card title="Grimorio Inventario · Android">
         <Typography.Paragraph>Ingresa con tu sucursal, usuario y PIN habitual. Verás solamente las áreas que tienes asignadas.</Typography.Paragraph>
         {version ? <Button type="primary" icon={<DownloadOutlined />} href="/downloads/grimorio-inventario.apk" download>Descargar APK · {version}</Button>
@@ -122,43 +146,39 @@ export default function StaffInventoryCounts() {
         <Typography.Paragraph style={{ marginTop: 16 }}>Abre esta sección desde el teléfono, descarga el archivo e instálalo. Si Android lo solicita, permite la instalación desde el navegador.</Typography.Paragraph>
       </Card> },
     ]} />
-    <Drawer open={!!selected} onClose={() => setSelected(undefined)} size="large" title={selected ? `${selected.areaName} · ${selected.businessDate}` : ''}>
+    <Drawer rootClassName="inventory-drawer" open={!!selected} onClose={() => setSelected(undefined)} size="large" footer={reviewControls} title={selected ? `${selected.areaName} · ${selected.businessDate}` : ''}>
       {selected && <>
-        <Typography.Paragraph>{selected.counterName} · {statuses[selected.status]}</Typography.Paragraph>
+        <div className="inventory-review-context"><strong>{selected.counterName}</strong> · {statuses[selected.status]}
+          <div><Checkbox checked={onlyDifferentLines} onChange={e => setOnlyDifferentLines(e.target.checked)}>Solo lineas con diferencias</Checkbox></div></div>
         {selected.recountOfId && <Typography.Paragraph>Reconteo de <Typography.Text copyable>{selected.recountOfId}</Typography.Text></Typography.Paragraph>}
-        <Table rowKey="id" dataSource={selected.lines} size="small" scroll={{ x: 800 }} pagination={false} columns={[
-          { title: 'Artículo', dataIndex: 'articleName' }, { title: 'Bodega', dataIndex: 'warehouseName' }, { title: 'Unidad', dataIndex: 'unitSymbol' },
-          { title: 'Sistema al contar', dataIndex: 'expectedQuantity', render: qty }, { title: 'Contado', dataIndex: 'quantity', render: qty },
-          { title: 'Diferencia', dataIndex: 'difference', render: (v: number | null) => <Typography.Text type={v ? 'danger' : undefined}>{qty(v)}</Typography.Text> },
-          { title: 'Registrado', dataIndex: 'countedAt', render: v => v ? formatBranchDateTime(v) : '—' }, { title: 'Observación', dataIndex: 'notes' },
+        <Table className="inventory-table" tableLayout="fixed" rowKey="id" dataSource={selected.lines.filter(line => !onlyDifferentLines || (line.difference != null && line.difference !== 0))} size="small" scroll={screens.md ? { x: 700 } : undefined} pagination={false} columns={[
+          { title: 'Artículo', render: (_, line) => <div><strong>{line.articleName}</strong><span className="inventory-detail">{line.warehouseName} · {line.unitSymbol}</span>
+            {!screens.md && <><span className="inventory-detail">Sistema: {qty(line.expectedQuantity)} · Contado: {qty(line.quantity)}</span><span className="inventory-detail">{line.countedAt ? formatBranchDateTime(line.countedAt) : '-'}</span></>}
+            {line.notes && <span className="inventory-detail">{line.notes}</span>}</div> },
+          { title: 'Sistema al contar', dataIndex: 'expectedQuantity', width: 120, responsive: ['md'], align: 'right', render: qty }, { title: 'Contado', dataIndex: 'quantity', width: 100, responsive: ['md'], align: 'right', render: qty },
+          { title: 'Diferencia', dataIndex: 'difference', width: 132, align: 'right', render: (v: number | null) => <div><Typography.Text type={v != null && v < 0 ? 'danger' : v != null && v > 0 ? 'warning' : undefined}>{qty(v)}</Typography.Text><span className="inventory-detail">{differenceLabel(v)}</span></div> },
+          { title: 'Registrado', dataIndex: 'countedAt', width: 132, responsive: ['md'], render: v => v ? formatBranchDateTime(v) : '—' },
         ]} />
         {selected.reviewNotes && <Alert style={{ marginTop: 16 }} type="info" title={selected.reviewNotes} description={`${selected.reviewerName ?? ''} · ${selected.reviewedAt ? formatBranchDateTime(selected.reviewedAt) : ''}`} />}
-        {canReview && selected.status === 'Submitted' && <Space orientation="vertical" style={{ width: '100%', marginTop: 24 }}>
-          <Select value={decision} onChange={setDecision} style={{ width: '100%' }} options={[
-            { value: 'Reviewed', label: 'Marcar como revisado' }, { value: 'Dismissed', label: 'Descartar con motivo' }, { value: 'RecountRequested', label: 'Solicitar nuevo conteo' },
-          ]} />
-          <Input.TextArea value={notes} onChange={e => setNotes(e.target.value)} maxLength={2000} rows={3} placeholder="Motivo u observación de la revisión (obligatorio)" />
-          <Button type="primary" disabled={!notes.trim()} loading={saving} onClick={() => void review()}>Guardar revisión</Button>
-        </Space>}
       </>}
     </Drawer>
-    <Modal forceRender open={!!editing} title={editing?.id ? 'Editar área de conteo' : 'Nueva área de conteo'} width={1000} onCancel={() => setEditing(undefined)} onOk={() => void save()} confirmLoading={saving}>
+    <Modal className="inventory-modal" forceRender open={!!editing} title={editing?.id ? 'Editar área de conteo' : 'Nueva área de conteo'} width={1000} onCancel={() => setEditing(undefined)} onOk={() => void save()} confirmLoading={saving}>
       <Form form={form} layout="vertical">
         <Form.Item name="name" label="Nombre" rules={[{ required: true, whitespace: true, max: 120 }]}><Input placeholder="Cocina, bar, mesas…" /></Form.Item>
         <Form.Item name="isActive" label="Área activa" valuePropName="checked"><Switch /></Form.Item>
         <Form.Item name="userIds" label="Personas autorizadas" rules={[{ required: true, type: 'array', min: 1 }]}><Select mode="multiple" showSearch optionFilterProp="label" options={catalog?.users.map(u => ({ value: u.id, label: u.name }))} /></Form.Item>
         <Form.List name="rules">{(fields, { add, remove }) => <>
-          {fields.map(field => <Card key={field.key} size="small" style={{ marginBottom: 8 }}>
-            <Space wrap align="start">
-              <Form.Item name={[field.name, 'articleId']} label="Artículo y unidad" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" style={{ width: 260 }} options={catalog?.articles.map(a => ({ value: a.id, label: `${a.name} (${a.unitSymbol})` }))} /></Form.Item>
-              <Form.Item name={[field.name, 'warehouseId']} label="Bodega" rules={[{ required: true }]}><Select style={{ width: 180 }} options={catalog?.warehouses.map(w => ({ value: w.id, label: w.name }))} /></Form.Item>
-              <Form.Item name={[field.name, 'frequency']} label="Frecuencia" rules={[{ required: true }]}><Select style={{ width: 120 }} options={[{ value: 'Daily', label: 'Diaria' }, { value: 'Weekly', label: 'Semanal' }]} /></Form.Item>
+          {fields.map(field => <section key={field.key} className="inventory-rule">
+            <div className="inventory-rule-fields">
+              <Form.Item name={[field.name, 'articleId']} label="Artículo y unidad" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={catalog?.articles.map(a => ({ value: a.id, label: `${a.name} (${a.unitSymbol})` }))} /></Form.Item>
+              <Form.Item name={[field.name, 'warehouseId']} label="Bodega" rules={[{ required: true }]}><Select options={catalog?.warehouses.map(w => ({ value: w.id, label: w.name }))} /></Form.Item>
+              <Form.Item name={[field.name, 'frequency']} label="Frecuencia" rules={[{ required: true }]}><Select options={[{ value: 'Daily', label: 'Diaria' }, { value: 'Weekly', label: 'Semanal' }]} /></Form.Item>
               <Form.Item noStyle shouldUpdate>{() => form.getFieldValue(['rules', field.name, 'frequency']) === 'Weekly'
-                ? <Form.Item name={[field.name, 'weekDay']} label="Día semanal" rules={[{ required: true }]}><Select style={{ width: 130 }} options={days.map((label, value) => ({ label, value }))} /></Form.Item>
+                ? <Form.Item name={[field.name, 'weekDay']} label="Día semanal" rules={[{ required: true }]}><Select options={days.map((label, value) => ({ label, value }))} /></Form.Item>
                 : <Form.Item name={[field.name, 'weekDay']} hidden><Input /></Form.Item>}</Form.Item>
-              <Button danger onClick={() => remove(field.name)} style={{ marginTop: 30 }}>Quitar</Button>
-            </Space>
-          </Card>)}
+              <Tooltip title="Quitar articulo"><Button aria-label={`Quitar articulo ${field.name + 1}`} icon={<DeleteOutlined />} danger onClick={() => remove(field.name)} /></Tooltip>
+            </div>
+          </section>)}
           <Button onClick={() => add({ frequency: 'Daily', weekDay: 1 })} icon={<PlusOutlined />}>Agregar artículo</Button>
         </>}</Form.List>
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Los artículos semanales siguen pendientes desde el día elegido hasta que se cuenten esa semana. Un artículo de una misma bodega tiene una sola área responsable.</Typography.Paragraph>

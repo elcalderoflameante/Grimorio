@@ -21,6 +21,10 @@ No uses una receta de producción para cambiar una receta del menú ya vendida.
 4. Registra una observación para identificar el lote y guarda una sola vez.
 5. Consulta el historial y los movimientos de los insumos y del elaborado.
 
+Antes de confirmar, comprueba el resumen de producto, cantidad, unidad y
+bodegas. Es una vista de los datos seleccionados, no una estimación nueva de
+costos. El registro y el cálculo de costos mantienen las validaciones del servidor.
+
 Esta operación consume insumos e ingresa producto elaborado. No es un conteo
 ni una reserva de trabajo. No la repitas porque la pantalla tarde en responder:
 consulta primero el historial. Si falla, verifica cantidades, conversiones,

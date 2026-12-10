@@ -9,7 +9,9 @@ Consultar no autoriza a configurar áreas ni registrar ajustes de stock.
 
 1. Entra en **Inventario → Conteos del personal → Pendientes de revisión**.
 2. Ajusta el rango de fechas si el documento es de un día anterior.
-3. Pulsa **Revisar detalle**.
+3. Busca por área o responsable y, si lo necesitas, filtra por faltantes,
+   sobrantes o cualquier diferencia. Abre el detalle con el botón de consulta
+   de la fila (icono de ojo).
 4. Revisa artículo, bodega, unidad, cantidad contada, saldo del sistema, diferencia, hora y observación.
 
 ![Detalle de revisión de un conteo con cantidades ficticias](asset:inventario-revision)
@@ -19,6 +21,11 @@ Consultar no autoriza a configurar áreas ni registrar ajustes de stock.
 ## Interpretar una diferencia
 
 **Diferencia = cantidad contada − cantidad esperada guardada.** Un valor negativo indica menos unidades físicas que el saldo usado en la comparación; uno positivo indica más.
+
+El detalle identifica **Faltante**, **Sobrante**, **Sin diferencia** o
+**Sin comparar**. Puedes activar **Solo líneas con diferencias** para revisar
+las diferencias registradas distintas de cero. Las cantidades conservan hasta
+cuatro decimales en pantalla.
 
 El saldo se guarda al confirmar o cambiar la cantidad de cada artículo, no cuando abres el detalle por la mañana. Ventas posteriores no recalculan esa diferencia histórica. Las líneas pueden tener horas de comparación distintas.
 
@@ -34,7 +41,11 @@ En un documento **Pendiente de revisión**, selecciona una opción:
 | Descartar con motivo | Conserva el documento marcado como descartado. No corrige stock. |
 | Solicitar nuevo conteo | Deja una solicitud para que el personal vuelva a contar. No reabre el original. |
 
-Escribe el motivo u observación, obligatorio, y pulsa **Guardar revisión**. La decisión registra responsable y hora. No sobrescribas una revisión anterior; el flujo no permite volver a revisar un documento que ya tiene decisión.
+Escribe el motivo u observación, obligatorio, y pulsa **Guardar revisión** en
+la parte inferior del detalle. Los controles permanecen separados del listado
+para poder revisar documentos largos. La decisión registra responsable y hora.
+No sobrescribas una revisión anterior; el flujo no permite volver a revisar un
+documento que ya tiene decisión.
 
 ## Reconteo
 

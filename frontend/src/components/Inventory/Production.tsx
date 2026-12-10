@@ -15,6 +15,8 @@ import {
   Tabs,
   Tooltip,
   Typography,
+  Grid,
+  Descriptions,
 } from 'antd';
 import {
   ArrowDownOutlined,
@@ -39,6 +41,8 @@ import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
 import { branchDateRangeToUtcIso, formatBranchDateTime } from '../../utils/branchTimeZone';
+import { formatInventoryQuantity } from '../../utils/inventoryPresentation';
+import './InventoryTables.css';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -74,6 +78,7 @@ type ProductionFormValues = {
 };
 
 export default function Production() {
+  const screens = Grid.useBreakpoint();
   const { message } = AntApp.useApp();
   const { hasPermission, userRoles } = useAuth();
   const [recipes, setRecipes] = useState<ProductionRecipeDto[]>([]);
@@ -95,6 +100,10 @@ export default function Production() {
   const [productionForm] = Form.useForm<ProductionFormValues>();
   const selectedOutputArticleId = Form.useWatch('outputArticleId', recipeForm);
   const selectedProductionRecipeId = Form.useWatch('productionRecipeId', productionForm);
+  const sourceWarehouseId = Form.useWatch('sourceWarehouseId', productionForm);
+  const destinationWarehouseId = Form.useWatch('destinationWarehouseId', productionForm);
+  const productionQuantity = Form.useWatch('outputQuantity', productionForm);
+  const productionUnitId = Form.useWatch('outputUnitId', productionForm);
   const canCreate = hasPermission(PERMISSIONS.inventory.productionCreate) || hasPermission(PERMISSIONS.inventory.movementsCreate);
   const canManageRecipes = userRoles.includes('Administrador') && hasPermission(PERMISSIONS.inventory.productionRecipesManage);
 
@@ -272,10 +281,10 @@ export default function Production() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div className="inventory-toolbar">
         <Title level={5} style={{ margin: 0 }}>Producción</Title>
-        <Space>
-          <Button icon={<ReloadOutlined />} onClick={load} loading={loading} />
+        <Space wrap>
+          <Tooltip title="Actualizar produccion"><Button aria-label="Actualizar produccion" icon={<ReloadOutlined />} onClick={load} loading={loading} /></Tooltip>
           {canManageRecipes && (
             <>
               <Button icon={<ToolOutlined />} onClick={() => openRecipeModal()}>
@@ -287,6 +296,7 @@ export default function Production() {
       </div>
 
       <Table
+        className="inventory-table" tableLayout="fixed" scroll={screens.lg ? { x: 860 } : undefined}
         dataSource={recipes}
         rowKey="id"
         loading={loading}
@@ -294,24 +304,26 @@ export default function Production() {
         pagination={false}
         style={{ marginBottom: 20 }}
         columns={[
-          { title: 'Producto elaborado', dataIndex: 'outputArticleName', key: 'outputArticleName' },
+          { title: 'Producto elaborado', key: 'outputArticleName', render: (_: unknown, recipe: ProductionRecipeDto) => <div><strong>{recipe.outputArticleName}</strong>
+            {!screens.lg && <><span className="inventory-detail">Rinde: {formatInventoryQuantity(recipe.outputQuantity, recipe.outputUnitSymbol)}</span>
+              <Tag>{recipe.accessLevel === 'Restricted' ? 'Restringida' : 'General'}</Tag><Tag>{recipe.isActive ? 'Activa' : 'Inactiva'}</Tag></>}</div> },
           {
             title: 'Rinde',
             key: 'yield',
-            render: (_: unknown, r: ProductionRecipeDto) => `${r.outputQuantity} ${r.outputUnitSymbol}`,
-            width: 130,
+            render: (_: unknown, r: ProductionRecipeDto) => formatInventoryQuantity(r.outputQuantity, r.outputUnitSymbol),
+            width: 112, responsive: ['lg'],
           },
           {
             title: 'Insumos',
             key: 'ingredients',
             render: (_: unknown, r: ProductionRecipeDto) => r.ingredients.length,
-            width: 90,
+            width: 90, responsive: ['lg'],
           },
           {
             title: 'Pasos',
             key: 'steps',
             render: (_: unknown, r: ProductionRecipeDto) => r.preparationSteps.length,
-            width: 80,
+            width: 80, responsive: ['lg'],
           },
           {
             title: 'Acceso',
@@ -321,34 +333,30 @@ export default function Production() {
                 {r.accessLevel === 'Restricted' ? 'Restringida' : 'General'}
               </Tag>
             ),
-            width: 110,
+            width: 110, responsive: ['lg'],
           },
           {
             title: 'Estado',
             key: 'status',
             render: (_: unknown, r: ProductionRecipeDto) => <Tag color={r.isActive ? 'green' : 'default'}>{r.isActive ? 'Activa' : 'Inactiva'}</Tag>,
-            width: 100,
+            width: 100, responsive: ['lg'],
           },
           {
             title: 'Acciones',
             key: 'actions',
-            width: 190,
+            width: 140, fixed: 'right',
             render: (_: unknown, r: ProductionRecipeDto) => (
-              <Space size={4}>
+              <div className="inventory-actions">
                 <Tooltip title="Abrir ficha operativa">
-                  <Button size="small" icon={<FilePdfOutlined />} onClick={() => openOperationalSheet(r)} />
+                  <Button aria-label={`Ficha de ${r.outputArticleName}`} size="small" icon={<FilePdfOutlined />} onClick={() => openOperationalSheet(r)} />
                 </Tooltip>
                 {canManageRecipes && (
-                  <Button size="small" icon={<ToolOutlined />} onClick={() => openRecipeModal(r)}>
-                    Editar
-                  </Button>
+                  <Tooltip title="Editar receta"><Button aria-label={`Editar receta ${r.outputArticleName}`} size="small" icon={<ToolOutlined />} onClick={() => openRecipeModal(r)} /></Tooltip>
                 )}
                 {canCreate && (
-                  <Button size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => openProductionModal(r)}>
-                    Producir
-                  </Button>
+                  <Tooltip title="Producir"><Button aria-label={`Producir ${r.outputArticleName}`} size="small" type="primary" icon={<PlayCircleOutlined />} onClick={() => openProductionModal(r)} /></Tooltip>
                 )}
-              </Space>
+              </div>
             ),
           },
         ]}
@@ -362,6 +370,7 @@ export default function Production() {
                   label: `Insumos (${r.ingredients.length})`,
                   children: (
                     <Table
+                      className="inventory-table" tableLayout="fixed" scroll={{ x: 620 }}
                       dataSource={r.ingredients}
                       rowKey="id"
                       size="small"
@@ -403,7 +412,7 @@ export default function Production() {
         }}
       />
 
-      <Space style={{ marginBottom: 16 }} wrap>
+      <div className="inventory-filters">
         <Select
           allowClear
           placeholder="Producto elaborado"
@@ -424,42 +433,37 @@ export default function Production() {
           const range = branchDateRangeToUtcIso(v ? [v[0], v[1]] : undefined);
           setFilterRange(range.from && range.to ? [range.from, range.to] : undefined);
         }} />
-      </Space>
+      </div>
 
       <Table
+        className="inventory-table" tableLayout="fixed" scroll={screens.lg ? { x: 820 } : undefined}
         dataSource={orders}
         rowKey="id"
         loading={loading}
         size="small"
         pagination={{ defaultPageSize: 20 }}
         columns={[
-          { title: 'Fecha', dataIndex: 'producedAt', key: 'producedAt', render: (v: string) => formatBranchDateTime(v), width: 140 },
-          { title: 'Número', dataIndex: 'number', key: 'number', width: 150 },
-          { title: 'Producto', dataIndex: 'outputArticleName', key: 'outputArticleName' },
-          { title: 'Origen', dataIndex: 'sourceWarehouseName', key: 'sourceWarehouseName' },
-          { title: 'Destino', dataIndex: 'destinationWarehouseName', key: 'destinationWarehouseName' },
+          { title: 'Producto / registro', key: 'outputArticleName', render: (_: unknown, order: ProductionOrderDto) => <div><strong>{order.outputArticleName}</strong>
+            <span className="inventory-detail">{order.number} · {formatBranchDateTime(order.producedAt)}</span>
+            {!screens.lg && <><span className="inventory-detail">{order.sourceWarehouseName} → {order.destinationWarehouseName}</span><span className="inventory-detail">{formatInventoryQuantity(order.outputQuantity, order.outputUnitSymbol)}</span></>}</div> },
+          { title: 'Bodegas', key: 'warehouses', width: 156, responsive: ['lg'], render: (_: unknown, order: ProductionOrderDto) => <div>{order.sourceWarehouseName}<span className="inventory-detail">Destino: {order.destinationWarehouseName}</span></div> },
           {
             title: 'Producido',
             key: 'output',
-            render: (_: unknown, o: ProductionOrderDto) => `${o.outputQuantity} ${o.outputUnitSymbol}`,
-            width: 120,
+            render: (_: unknown, o: ProductionOrderDto) => formatInventoryQuantity(o.outputQuantity, o.outputUnitSymbol),
+            width: 120, align: 'right', responsive: ['lg'],
           },
           {
-            title: 'Costo total',
+            title: 'Costos',
             key: 'totalCost',
-            render: (_: unknown, o: ProductionOrderDto) => `$${o.totalCost.toFixed(2)}`,
-            width: 110,
-          },
-          {
-            title: 'Costo unit.',
-            key: 'unitCost',
-            render: (_: unknown, o: ProductionOrderDto) => `$${o.unitCost.toFixed(4)} / ${o.outputBaseUnitSymbol}`,
-            width: 150,
+            render: (_: unknown, o: ProductionOrderDto) => <div>${o.totalCost.toFixed(2)}<span className="inventory-detail">${o.unitCost.toFixed(4)} / {o.outputBaseUnitSymbol}</span></div>,
+            width: 136, align: 'right',
           },
         ]}
         expandable={{
           expandedRowRender: o => (
             <Table
+              className="inventory-table" tableLayout="fixed" scroll={{ x: 600 }}
               dataSource={o.ingredients}
               rowKey="articleId"
               size="small"
@@ -477,6 +481,7 @@ export default function Production() {
       />
 
       <Modal
+        className="inventory-modal"
         title={editingRecipe ? 'Editar receta de producción' : 'Nueva receta de producción'}
         open={recipeModal}
         onOk={saveRecipe}
@@ -489,7 +494,7 @@ export default function Production() {
         width={900}
       >
         <Form form={recipeForm} layout="vertical" requiredMark={false}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 120px minmax(160px, 190px) 110px', gap: 12 }}>
+          <div className="inventory-recipe-grid">
             <Form.Item name="outputArticleId" label="Producto elaborado" rules={[{ required: true }]}>
               <Select
                 options={elaboratedProducts.map(a => ({ label: `${a.name} (${a.baseUnitSymbol})`, value: a.id }))}
@@ -508,7 +513,7 @@ export default function Production() {
               <Switch />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 12 }}>
+          <div className="inventory-recipe-notes">
             <Form.Item name="accessLevel" label="Acceso" rules={[{ required: true }]}>
               <Select options={[
                 { label: 'Todo el personal autorizado', value: 'General' },
@@ -532,7 +537,7 @@ export default function Production() {
                         {fields.map(field => (
                           <div
                             key={field.key}
-                            style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 110px minmax(150px, 180px) minmax(0, 1fr) 42px', gap: 10, alignItems: 'start' }}
+                            className="inventory-ingredient-grid"
                           >
                             <Form.Item name={[field.name, 'articleId']} rules={[{ required: true }]} style={{ marginBottom: 10 }}>
                               <Select
@@ -574,7 +579,7 @@ export default function Production() {
                               <Input placeholder="Observación" />
                             </Form.Item>
                             <Tooltip title="Quitar insumo">
-                              <Button danger icon={<DeleteOutlined />} onClick={() => remove(field.name)} />
+                              <Button aria-label={`Quitar insumo ${field.name + 1}`} danger icon={<DeleteOutlined />} onClick={() => remove(field.name)} />
                             </Tooltip>
                           </div>
                         ))}
@@ -595,7 +600,7 @@ export default function Production() {
                       <div style={{ display: 'grid', gap: 10 }}>
                         {fields.map((field, index) => (
                           <div key={field.key} style={{ border: '1px solid #f0f0f0', borderRadius: 8, padding: 12 }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr) 125px 150px auto', gap: 8, alignItems: 'start' }}>
+                            <div className="inventory-step-grid">
                               <Tag color="blue" style={{ margin: 5, textAlign: 'center' }}>Paso {index + 1}</Tag>
                               <Form.Item
                                 name={[field.name, 'instructions']}
@@ -638,6 +643,7 @@ export default function Production() {
       </Modal>
 
       <Modal
+        className="inventory-modal"
         title="Registrar producción"
         open={productionModal}
         onOk={registerProduction}
@@ -675,7 +681,7 @@ export default function Production() {
               </div>
             </div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+          <div className="inventory-production-bodegas">
             <Form.Item name="sourceWarehouseId" label="Bodega origen insumos" rules={[{ required: true }]}>
               <Select options={warehouses.map(w => ({ label: w.name, value: w.id }))} />
             </Form.Item>
@@ -683,7 +689,7 @@ export default function Production() {
               <Select options={warehouses.map(w => ({ label: w.name, value: w.id }))} />
             </Form.Item>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '160px minmax(170px, 220px) minmax(0, 1fr)', gap: 12 }}>
+          <div className="inventory-production-quantity">
             <Form.Item name="outputQuantity" label="Cantidad" rules={[{ required: true }]}>
               <InputNumber style={{ width: '100%' }} min={0.0001} step={0.01} />
             </Form.Item>
@@ -694,6 +700,12 @@ export default function Production() {
               <Input />
             </Form.Item>
           </div>
+          <div className="inventory-production-summary" aria-label="Resumen de produccion"><Descriptions size="small" column={{ xs: 1, sm: 2 }} items={[
+            { key: 'product', label: 'Producto', children: selectedProductionRecipe?.outputArticleName || '-' },
+            { key: 'quantity', label: 'Cantidad', children: formatInventoryQuantity(productionQuantity, units.find(unit => unit.id === productionUnitId)?.symbol) },
+            { key: 'source', label: 'Origen', children: warehouses.find(warehouse => warehouse.id === sourceWarehouseId)?.name || '-' },
+            { key: 'destination', label: 'Destino', children: warehouses.find(warehouse => warehouse.id === destinationWarehouseId)?.name || '-' },
+          ]} /></div>
         </Form>
       </Modal>
     </div>

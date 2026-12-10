@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { App as AntApp, Table, Button, Modal, Form, Input, InputNumber, Select, Switch,
-  Popconfirm, Typography, Tag, Badge, Row, Col, Tooltip } from 'antd';
+  Popconfirm, Typography, Tag, Badge, Row, Col, Tooltip, Checkbox } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, WarningOutlined, ReloadOutlined } from '@ant-design/icons';
 import { inventoryApi } from '../../services/api';
 import type {
@@ -12,6 +12,7 @@ import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
 import ArticleMenuUsage from './ArticleMenuUsage';
 import './InventoryTables.css';
+import { formatInventoryQuantity, normalizeInventorySearch } from '../../utils/inventoryPresentation';
 
 const { Title } = Typography;
 
@@ -52,6 +53,7 @@ export default function ArticlesList() {
   const [filterCategoria, setFilterCategoria] = useState<string | undefined>();
   const [filterTipo, setFilterTipo] = useState<ArticleType | undefined>();
   const [filterNombre, setFilterNombre] = useState('');
+  const [negativeOnly, setNegativeOnly] = useState(false);
   const [editing, setEditing] = useState<InventoryArticleDto | null>(null);
   const [form] = Form.useForm();
   const canManage = hasPermission(PERMISSIONS.inventory.articlesManage);
@@ -151,13 +153,14 @@ export default function ArticlesList() {
   }, [stock]);
 
   const filteredArticulos = useMemo(() => {
-    const search = filterNombre.trim().toLowerCase();
+    const search = normalizeInventorySearch(filterNombre);
     return articulos.filter(a => {
       const matchesWarehouse = !filterBodega || stockByArticle.has(a.id);
-      const matchesName = !search || a.name.toLowerCase().includes(search);
-      return matchesWarehouse && matchesName;
+      const matchesName = !search || normalizeInventorySearch(`${a.name} ${a.internalCode ?? ''}`).includes(search);
+      const quantity = filterBodega ? stockByArticle.get(a.id)?.quantity : a.totalStock;
+      return matchesWarehouse && matchesName && (!negativeOnly || (quantity != null && quantity < 0));
     });
-  }, [articulos, filterBodega, filterNombre, stockByArticle]);
+  }, [articulos, filterBodega, filterNombre, stockByArticle, negativeOnly]);
 
   const renderStock = (article: InventoryArticleDto) => {
     const warehouseStock = stockByArticle.get(article.id);
@@ -168,7 +171,7 @@ export default function ArticlesList() {
     return (
       <Badge
         status={lowStock ? 'error' : 'success'}
-        text={`${quantity} ${unit}`}
+        text={formatInventoryQuantity(quantity, unit)}
       />
     );
   };
@@ -187,8 +190,8 @@ export default function ArticlesList() {
       <div className="inventory-filters">
         <Input.Search
           allowClear
-          placeholder="Buscar por nombre"
-          aria-label="Buscar por nombre"
+          placeholder="Nombre o codigo interno"
+          aria-label="Buscar articulos por nombre o codigo"
           value={filterNombre}
           onChange={(e) => setFilterNombre(e.target.value)}
         />
@@ -214,6 +217,7 @@ export default function ArticlesList() {
           onChange={setFilterTipo}
         />
         <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Actualizar</Button>
+        <Checkbox checked={negativeOnly} onChange={e => setNegativeOnly(e.target.checked)}>Solo stock fisico negativo</Checkbox>
       </div>
 
       <Table
@@ -253,7 +257,7 @@ export default function ArticlesList() {
           },
           {
             title: 'Stock mín.', key: 'stockMin', width: 100, align: 'right', className: 'inventory-quantity',
-            render: (_: unknown, a: InventoryArticleDto) => `${a.minStock} ${a.baseUnitSymbol}`,
+            render: (_: unknown, a: InventoryArticleDto) => formatInventoryQuantity(a.minStock, a.baseUnitSymbol),
           },
           {
             title: 'Acciones', key: 'acciones', width: canManage ? 112 : 60, fixed: 'right',
@@ -273,6 +277,7 @@ export default function ArticlesList() {
       />
 
       <Modal
+        className="inventory-modal"
         title={editing ? 'Editar artículo' : 'Nuevo artículo'}
         open={modal}
         onOk={save}

@@ -78,3 +78,36 @@
   gap: 6px;
   flex-wrap: wrap;
 }
+
+.inventory-actions .ant-btn-icon-only { inline-size: 32px; block-size: 32px; }
+.inventory-modal { top: 24px; padding-block-end: 24px; }
+.inventory-modal .ant-modal-container { display: flex; flex-direction: column; max-block-size: calc(100dvh - 48px); }
+.inventory-modal .ant-modal-header, .inventory-modal .ant-modal-footer { flex-shrink: 0; }
+.inventory-modal .ant-modal-title { overflow-wrap: anywhere; padding-inline-end: 24px; }
+.inventory-modal .ant-modal-body { overflow-y: auto; min-block-size: 0; overscroll-behavior-y: contain; }
+.inventory-drawer .ant-drawer-content-wrapper { max-inline-size: 100vw; }
+.inventory-drawer .ant-drawer-body { min-block-size: 0; }
+.inventory-drawer .ant-drawer-footer { max-block-size: 45dvh; overflow-y: auto; }
+.inventory-review-context { position: sticky; top: 0; z-index: 3; background: var(--ant-color-bg-container, #fffaf0); padding-block: 8px 12px; margin-block-end: 12px; border-block-end: 1px solid #e8dfd1; overflow-wrap: anywhere; }
+.inventory-rule { padding-block: 12px; border-block-end: 1px solid #e8dfd1; margin-block-end: 12px; }
+.inventory-rule-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 12px; align-items: start; }
+.inventory-rule-fields .ant-select { inline-size: 100%; }
+.inventory-rule-fields .ant-form-item { min-inline-size: 0; }
+.inventory-rule-fields > .ant-btn { grid-column: -2 / -1; }
+.inventory-recipe-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(160px, 190px) 110px; gap: 12px; }
+.inventory-recipe-notes { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; }
+.inventory-ingredient-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(150px, 180px) minmax(0, 1fr) 42px; gap: 10px; align-items: start; }
+.inventory-step-grid { display: grid; grid-template-columns: 76px minmax(0, 1fr) 125px 150px auto; gap: 8px; align-items: start; }
+.inventory-production-bodegas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.inventory-production-quantity { display: grid; grid-template-columns: 160px minmax(170px, 220px) minmax(0, 1fr); gap: 12px; }
+.inventory-modal .ant-form-item { min-inline-size: 0; }
+.inventory-production-summary { border-block-start: 1px solid #e8dfd1; padding-block-start: 12px; margin-block-start: 8px; }
+@media (max-width: 767px) {
+  .inventory-modal { top: 8px; padding-block-end: 8px; }
+  .inventory-modal .ant-modal-container { max-block-size: calc(100dvh - 16px); padding: 16px; }
+  .inventory-rule-fields, .inventory-recipe-grid, .inventory-recipe-notes, .inventory-ingredient-grid, .inventory-step-grid,
+  .inventory-production-bodegas, .inventory-production-quantity { grid-template-columns: minmax(0, 1fr); }
+  .inventory-rule-fields > .ant-btn { grid-column: auto; justify-self: end; }
+  .inventory-filters > .ant-select, .inventory-filters > .ant-input-search, .inventory-filters > .ant-picker { flex-basis: 100%; }
+}
+@media (pointer: coarse) { .inventory-actions .ant-btn-icon-only { inline-size: 44px; block-size: 44px; } }

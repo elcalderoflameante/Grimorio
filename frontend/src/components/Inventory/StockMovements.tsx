@@ -331,6 +331,7 @@ export default function StockMovements() {
       />
 
       <Modal
+        className="inventory-modal"
         title="Registrar movimiento de stock"
         open={modal}
         onOk={registrar}

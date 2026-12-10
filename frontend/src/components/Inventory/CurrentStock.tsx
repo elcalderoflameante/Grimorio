@@ -6,6 +6,7 @@ import type { WarehouseStockDto, WarehouseDto, InventoryCategoryDto, ArticleType
 import { formatError } from '../../utils/errorHandler';
 import { formatBranchDateTime } from '../../utils/branchTimeZone';
 import './InventoryTables.css';
+import { formatInventoryQuantity, normalizeInventorySearch } from '../../utils/inventoryPresentation';
 
 const { Title } = Typography;
 
@@ -23,7 +24,7 @@ const TIPO_LABEL: Record<string, string> = {
   Supply: 'Suministro',
 };
 
-const formatQuantity = (value: number, unit: string) => `${Number(value).toFixed(2)} ${unit}`;
+const formatQuantity = formatInventoryQuantity;
 
 export default function CurrentStock() {
   const { message } = AntApp.useApp();
@@ -35,6 +36,7 @@ export default function CurrentStock() {
   const [filterBodega, setFilterBodega] = useState<string | undefined>();
   const [filterCategoria, setFilterCategoria] = useState<string | undefined>();
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [negativeOnly, setNegativeOnly] = useState(false);
   const [filterTipo, setFilterTipo] = useState<ArticleType | undefined>();
   const [filterNombre, setFilterNombre] = useState('');
 
@@ -59,11 +61,11 @@ export default function CurrentStock() {
   useEffect(() => { load(); }, [load]);
 
   const filteredStock = useMemo(() => {
-    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const search = normalize(filterNombre.trim());
+    const search = normalizeInventorySearch(filterNombre);
     return stock.filter(s => (!filterTipo || s.type === filterTipo)
-      && (!search || normalize(s.articleName).includes(search)));
-  }, [stock, filterTipo, filterNombre]);
+      && (!negativeOnly || s.quantity < 0)
+      && (!search || normalizeInventorySearch(`${s.articleName} ${s.internalCode ?? ''}`).includes(search)));
+  }, [stock, filterTipo, filterNombre, negativeOnly]);
   const bajoStockCount = filteredStock.filter(s => s.lowStock).length;
   const reservedCount = filteredStock.filter(s => s.reservedQuantity > 0).length;
 
@@ -89,8 +91,8 @@ export default function CurrentStock() {
       <div className="inventory-filters">
         <Input.Search
           allowClear
-          aria-label="Buscar por nombre"
-          placeholder="Buscar por nombre"
+          aria-label="Buscar articulos por nombre o codigo"
+          placeholder="Nombre o codigo interno"
           value={filterNombre}
           onChange={e => setFilterNombre(e.target.value)}
         />
@@ -119,6 +121,7 @@ export default function CurrentStock() {
         <Checkbox checked={lowStockOnly} onChange={e => setLowStockOnly(e.target.checked)}>
           Solo bajo stock
         </Checkbox>
+        <Checkbox checked={negativeOnly} onChange={e => setNegativeOnly(e.target.checked)}>Solo stock fisico negativo</Checkbox>
       </div>
 
       <Table

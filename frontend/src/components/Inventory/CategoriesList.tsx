@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { App as AntApp, Table, Button, Modal, Form, Input, ColorPicker, Popconfirm, Space, Typography, Tag } from 'antd';
+import { App as AntApp, Table, Button, Modal, Form, Input, ColorPicker, Popconfirm, Space, Typography, Tag, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { inventoryApi } from '../../services/api';
 import type { InventoryCategoryDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+import { normalizeInventorySearch } from '../../utils/inventoryPresentation';
+import './InventoryTables.css';
 
 const { Title } = Typography;
 
@@ -14,6 +16,8 @@ export default function CategoriesList() {
 
   const { hasPermission } = useAuth();
   const [categories, setCategories] = useState<InventoryCategoryDto[]>([]);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState(false);
@@ -73,49 +77,52 @@ export default function CategoriesList() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="inventory-toolbar">
         <Title level={5} style={{ margin: 0 }}>Categorías</Title>
         {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={() => openModal()}>
           Nueva categoría
         </Button>}
       </div>
+      <div className="inventory-filters"><Input.Search aria-label="Buscar categorias" placeholder="Nombre o descripcion" value={search} allowClear onChange={e => { setSearch(e.target.value); setPage(1); }} /></div>
 
       <Table
-        dataSource={categories}
+        className="inventory-table" tableLayout="fixed"
+        dataSource={categories.filter(category => normalizeInventorySearch(`${category.name} ${category.description ?? ''}`).includes(normalizeInventorySearch(search)))}
         rowKey="id"
         loading={loading}
         size="small"
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        pagination={{ current: page, onChange: setPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
         columns={[
           {
             title: 'Nombre', dataIndex: 'name', key: 'name',
             render: (name: string, c: InventoryCategoryDto) => (
-              <Space>
+              <div><Space wrap>
                 {c.color && <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 3, background: c.color }} />}
                 {name}
-              </Space>
+              </Space><span className="inventory-detail">{c.description}</span></div>
             ),
           },
-          { title: 'Descripción', dataIndex: 'description', key: 'description' },
           {
             title: 'Artículos', dataIndex: 'totalArticles', key: 'totalArticles',
+            width: 80,
             render: (v: number) => <Tag color="blue">{v}</Tag>,
           },
           ...(canManage ? [{
-            title: 'Acciones', key: 'actions', width: 100,
+            title: 'Acciones', key: 'actions', width: 112,
             render: (_: unknown, c: InventoryCategoryDto) => (
-              <Space>
-                <Button size="small" icon={<EditOutlined />} onClick={() => openModal(c)} />
+              <div className="inventory-actions">
+                <Tooltip title="Editar categoria"><Button aria-label={`Editar categoria ${c.name}`} size="small" icon={<EditOutlined />} onClick={() => openModal(c)} /></Tooltip>
                 <Popconfirm title="¿Eliminar?" onConfirm={() => remove(c.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />} />
+                  <Tooltip title="Eliminar categoria"><Button aria-label={`Eliminar categoria ${c.name}`} size="small" danger icon={<DeleteOutlined />} /></Tooltip>
                 </Popconfirm>
-              </Space>
+              </div>
             ),
           }] : []),
         ]}
       />
 
       <Modal
+        className="inventory-modal"
         title={editing ? 'Editar categoría' : 'Nueva categoría'}
         open={modal}
         onOk={save}

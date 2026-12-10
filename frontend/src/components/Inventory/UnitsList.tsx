@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { App as AntApp, Table, Button, Modal, Form, Input, InputNumber, Select,
-  Popconfirm, Space, Typography, Tag, Alert } from 'antd';
+  Popconfirm, Space, Typography, Tag, Alert, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, SwapOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { inventoryApi } from '../../services/api';
 import type { MeasurementUnitDto, UnitConversionDto } from '../../types';
 import { formatError } from '../../utils/errorHandler';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
+import { normalizeInventorySearch } from '../../utils/inventoryPresentation';
+import './InventoryTables.css';
 
 const { Title, Text } = Typography;
 
@@ -15,6 +17,10 @@ export default function UnitsList() {
 
   const { hasPermission } = useAuth();
   const [units, setUnits] = useState<MeasurementUnitDto[]>([]);
+  const [unitSearch, setUnitSearch] = useState('');
+  const [conversionSearch, setConversionSearch] = useState('');
+  const [unitPage, setUnitPage] = useState(1);
+  const [conversionPage, setConversionPage] = useState(1);
   const [conversions, setConversions] = useState<UnitConversionDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [savingUnit, setSavingUnit] = useState(false);
@@ -132,46 +138,49 @@ export default function UnitsList() {
   return (
     <div>
       {/* ── Unidades ──────────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
+      <div className="inventory-toolbar">
         <Title level={5} style={{ margin: 0 }}>Unidades de Medida</Title>
         {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={() => openUnit()}>
           Nueva unidad
         </Button>}
       </div>
+      <div className="inventory-filters"><Input.Search aria-label="Buscar unidades" placeholder="Nombre o simbolo" value={unitSearch} allowClear onChange={e => { setUnitSearch(e.target.value); setUnitPage(1); }} /></div>
 
       <Table
-        dataSource={units}
+        className="inventory-table" tableLayout="fixed"
+        dataSource={units.filter(unit => normalizeInventorySearch(`${unit.name} ${unit.symbol}`).includes(normalizeInventorySearch(unitSearch)))}
         rowKey="id"
         loading={loading}
         size="small"
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        pagination={{ current: unitPage, onChange: setUnitPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
         columns={[
           { title: 'Nombre', dataIndex: 'name' },
           {
-            title: 'Símbolo', dataIndex: 'symbol',
+            title: 'Símbolo', dataIndex: 'symbol', width: 80,
             render: (v: string) => <Tag>{v}</Tag>,
           },
           ...(canManage ? [{
-            title: '', key: 'actions', width: 80,
+            title: 'Acciones', key: 'actions', width: 112,
             render: (_: unknown, u: MeasurementUnitDto) => (
-              <Space>
-                <Button size="small" icon={<EditOutlined />} onClick={() => openUnit(u)} />
+              <div className="inventory-actions">
+                <Tooltip title="Editar unidad"><Button aria-label={`Editar unidad ${u.name}`} size="small" icon={<EditOutlined />} onClick={() => openUnit(u)} /></Tooltip>
                 <Popconfirm title="¿Eliminar?" onConfirm={() => deleteUnit(u.id)}>
-                  <Button size="small" danger icon={<DeleteOutlined />} />
+                  <Tooltip title="Eliminar unidad"><Button aria-label={`Eliminar unidad ${u.name}`} size="small" danger icon={<DeleteOutlined />} /></Tooltip>
                 </Popconfirm>
-              </Space>
+              </div>
             ),
           }] : []),
         ]}
       />
 
       {/* ── Conversiones ──────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 32, marginBottom: 12 }}>
+      <div className="inventory-toolbar" style={{ marginTop: 32 }}>
         <Title level={5} style={{ margin: 0 }}>Conversiones de Unidad</Title>
         {canManage && <Button icon={<SwapOutlined />} onClick={openConversion}>
           Nueva conversión
         </Button>}
       </div>
+      <div className="inventory-filters"><Input.Search aria-label="Buscar conversiones" placeholder="Unidad de origen o destino" value={conversionSearch} allowClear onChange={e => { setConversionSearch(e.target.value); setConversionPage(1); }} /></div>
 
       <Alert
         type="info"
@@ -189,16 +198,17 @@ export default function UnitsList() {
       />
 
       <Table
-        dataSource={conversions}
+        className="inventory-table" tableLayout="fixed"
+        dataSource={conversions.filter(conversion => normalizeInventorySearch(`${conversion.originUnitName} ${conversion.originUnitSymbol} ${conversion.destinationUnitName} ${conversion.destinationUnitSymbol} ${conversion.factor}`).includes(normalizeInventorySearch(conversionSearch)))}
         rowKey="id"
         size="small"
-        pagination={{ defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
+        pagination={{ current: conversionPage, onChange: setConversionPage, defaultPageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '20', '50'] }}
         columns={[
           {
             title: 'Equivalencia',
             key: 'formula',
             render: (_: unknown, c: UnitConversionDto) => (
-              <Space size={6}>
+              <div><Space size={6} wrap>
                 <Tag style={{ fontSize: 13, padding: '2px 8px' }}>
                   1 {c.originUnitName}
                   {c.originUnitSymbol !== c.originUnitName ? ` (${c.originUnitSymbol})` : ''}
@@ -209,23 +219,18 @@ export default function UnitsList() {
                   {c.destinationUnitSymbol !== c.destinationUnitName ? ` (${c.destinationUnitSymbol})` : ''}
                 </Tag>
               </Space>
-            ),
-          },
-          {
-            title: 'Inversa implícita',
-            key: 'reverse',
-            render: (_: unknown, c: UnitConversionDto) => (
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              <Text type="secondary" className="inventory-detail">
                 1 {c.destinationUnitSymbol} = {(1 / c.factor).toLocaleString('es-EC', { maximumFractionDigits: 8 })} {c.originUnitSymbol}
               </Text>
+              </div>
             ),
           },
           ...(canManage ? [{
             title: '', key: 'actions', width: 60,
             render: (_: unknown, c: UnitConversionDto) => (
-              <Popconfirm title="¿Eliminar?" onConfirm={() => deleteConversion(c.id)}>
-                <Button size="small" danger icon={<DeleteOutlined />} />
-              </Popconfirm>
+              <div className="inventory-actions"><Popconfirm title="¿Eliminar?" onConfirm={() => deleteConversion(c.id)}>
+                <Tooltip title="Eliminar conversion"><Button aria-label={`Eliminar conversion ${c.originUnitSymbol} a ${c.destinationUnitSymbol}`} size="small" danger icon={<DeleteOutlined />} /></Tooltip>
+              </Popconfirm></div>
             ),
           }] : []),
         ]}
@@ -233,6 +238,7 @@ export default function UnitsList() {
 
       {/* ── Modal unidad ──────────────────────────────────────────────────── */}
       <Modal
+        className="inventory-modal"
         title={editingUnit ? 'Editar unidad' : 'Nueva unidad de medida'}
         open={modalUnit}
         onOk={saveUnit}
@@ -255,6 +261,7 @@ export default function UnitsList() {
 
       {/* ── Modal conversión ──────────────────────────────────────────────── */}
       <Modal
+        className="inventory-modal"
         title="Nueva conversión de unidad"
         open={modalConversion}
         onOk={saveConversion}
@@ -318,7 +325,7 @@ export default function UnitsList() {
             <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
               Vista previa de la conversión
             </Text>
-            <Space size={10} align="center">
+            <Space size={10} align="center" wrap>
               <Tag style={{ fontSize: 15, padding: '3px 10px', margin: 0 }}>
                 1 {previewOrigin.name} ({previewOrigin.symbol})
               </Tag>

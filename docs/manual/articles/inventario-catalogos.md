@@ -38,9 +38,19 @@ por sí solo. Para un agotado físico real, marca el plato como no disponible.
 
 ## Consultar
 
-En **Stock actual**, con `Inventory.Stock.View`, usa **Buscar por nombre** y
-**Filtrar por tipo**, además de los filtros disponibles. Confirma la bodega y
+En **Artículos** y **Stock actual** puedes buscar por nombre o código interno.
+En **Stock actual**, con `Inventory.Stock.View`, usa también **Filtrar por tipo**
+y los filtros disponibles. Confirma la bodega y
 la unidad: dos saldos de bodegas distintas no son necesariamente duplicados.
+
+**Solo stock físico negativo** filtra saldos físicos menores que cero; no incluye
+un artículo únicamente por tener disponibilidad negativa debida a reservas.
+En Artículos, el filtro respeta la bodega seleccionada o utiliza el total si no
+seleccionaste una. Las cantidades se muestran con hasta cuatro decimales.
+Estos controles no cambian saldos ni habilitan la venta en negativo.
+
+Unidades, conversiones, categorías y bodegas tienen sus propios buscadores.
+Buscar o cambiar de página no modifica la configuración guardada.
 
 En Artículos abre la consulta de uso en menú para identificar dónde participa
 el producto. Esto permite investigar una receta; no representa el consumo real
