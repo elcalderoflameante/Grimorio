@@ -20,6 +20,6 @@ export const restaurantDishes = [
 
 export const restaurantMedia = {
   hero: '/restaurant/alquimia/pocion.webp',
-  experienceVideo: '/restaurant/alquimia/experiencia.mp4',
-  experiencePoster: '/restaurant/alquimia/experiencia-poster.webp',
+  experienceVideo: '/restaurant/alquimia/fondo-web.mp4',
+  experiencePoster: '/restaurant/alquimia/fondo-web.webp',
 };
