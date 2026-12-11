@@ -415,6 +415,7 @@ export interface BranchDto {
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;
   webOrderingEnabled?: boolean;
+  deliveryRates?: { maxKm: number; fee: number }[];
   isActive: boolean;
   latitude?: number;
   longitude?: number;
@@ -432,6 +433,7 @@ export interface UpdateBranchDto {
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;
   webOrderingEnabled?: boolean;
+  deliveryRates?: { maxKm: number; fee: number }[];
   isActive: boolean;
   latitude?: number;
   longitude?: number;

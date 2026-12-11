@@ -25,9 +25,15 @@ public sealed class PublicMenuController(GrimorioDbContext db, IConfiguration co
         var preferred = DefaultBranchId();
         var branches = await PublishedBranches()
             .OrderByDescending(branch => branch.Id == preferred).ThenBy(branch => branch.Name).ThenBy(branch => branch.Id)
-            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.WebOrderingEnabled })
+            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.WebOrderingEnabled, branch.DeliveryRatesJson })
             .ToListAsync(ct);
-        return Ok(new { DefaultBranchId = branches.FirstOrDefault()?.Id, Branches = branches });
+        return Ok(new { DefaultBranchId = branches.FirstOrDefault()?.Id, Branches = branches.Select(branch => new
+        {
+            branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.WebOrderingEnabled,
+            DeliveryRates = branch.WebOrderingEnabled
+                ? System.Text.Json.JsonSerializer.Deserialize<List<Grimorio.Domain.Entities.Organization.DeliveryRate>>(branch.DeliveryRatesJson) ?? []
+                : [],
+        }) });
     }
 
     [HttpGet]

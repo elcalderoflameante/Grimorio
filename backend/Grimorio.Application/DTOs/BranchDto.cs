@@ -1,3 +1,4 @@
+using Grimorio.Domain.Entities.Organization;
 namespace Grimorio.Application.DTOs;
 
 /// <summary>
@@ -16,6 +17,7 @@ public class BranchDto
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public List<DeliveryRate> DeliveryRates { get; set; } = [];
     public bool WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; }
     public decimal? Latitude { get; set; }
@@ -37,6 +39,7 @@ public class UpdateBranchDto
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public List<DeliveryRate>? DeliveryRates { get; set; }
     public bool? WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; }
     public decimal? Latitude { get; set; }

@@ -7,6 +7,7 @@ import {
   Divider,
   Form,
   Input,
+  InputNumber,
   Row,
   Select,
   Space,
@@ -55,7 +56,7 @@ export const BranchConfigurationForm = () => {
 
   const applyBranch = (nextBranch: BranchDto, refreshLogo = false) => {
     setBranch(nextBranch);
-    form.setFieldsValue(nextBranch);
+    form.setFieldsValue({ ...nextBranch, deliveryRates: nextBranch.deliveryRates ?? [] });
     setLatitude(nextBranch.latitude);
     setLongitude(nextBranch.longitude);
     setLogoPreviewUrl(buildLogoPreviewUrl(nextBranch.logoUrl, refreshLogo));
@@ -99,6 +100,7 @@ export const BranchConfigurationForm = () => {
         publicMenuEnabled: values.publicMenuEnabled ?? true,
         publicOrderingEnabled: values.publicOrderingEnabled ?? true,
         webOrderingEnabled: values.webOrderingEnabled ?? false,
+        deliveryRates: values.deliveryRates ?? [],
         latitude,
         longitude,
       };
@@ -226,6 +228,23 @@ export const BranchConfigurationForm = () => {
             </Form.Item>
           </Col>
         </Row>
+
+        <Divider>Tarifas de domicilio</Divider>
+        <p>Distancia en línea recta desde la sucursal. El tramo más amplio define la cobertura.</p>
+        <Form.List name="deliveryRates">
+          {(fields, { add, remove }) => <>
+            {fields.map(field => <Space key={field.key} wrap align="baseline">
+              <Form.Item name={[field.name, 'maxKm']} label="Hasta (km)" rules={[{ required: true }]}>
+                <InputNumber min={0.01} max={100} precision={2} />
+              </Form.Item>
+              <Form.Item name={[field.name, 'fee']} label="Precio ($)" rules={[{ required: true }]}>
+                <InputNumber min={0} max={1000} precision={2} />
+              </Form.Item>
+              <Button type="text" danger onClick={() => remove(field.name)}>Quitar tramo</Button>
+            </Space>)}
+            <Button disabled={fields.length >= 20} onClick={() => add()}>Agregar tramo</Button>
+          </>}
+        </Form.List>
 
         <Divider>Imagen de Sucursal</Divider>
 

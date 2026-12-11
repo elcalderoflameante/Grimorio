@@ -1,3 +1,4 @@
+using Grimorio.Domain.Entities.Organization;
 using MediatR;
 using Grimorio.Application.DTOs;
 
@@ -19,6 +20,7 @@ public class UpdateBranchCommand : IRequest<BranchDto>
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public List<DeliveryRate>? DeliveryRates { get; set; }
     public bool? WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; }
     public decimal? Latitude { get; set; }

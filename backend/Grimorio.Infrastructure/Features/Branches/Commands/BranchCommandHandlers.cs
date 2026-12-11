@@ -45,6 +45,14 @@ public class UpdateBranchCommandHandler : IRequestHandler<UpdateBranchCommand, B
         branch.LogoUrl = string.IsNullOrWhiteSpace(request.LogoUrl) ? null : request.LogoUrl.Trim();
         branch.PublicMenuEnabled = request.PublicMenuEnabled;
         branch.PublicOrderingEnabled = request.PublicOrderingEnabled;
+        if (request.DeliveryRates is { } rates)
+        {
+            if (rates.Count > 20 || rates.Any(rate => rate is null || rate.MaxKm <= 0 || rate.MaxKm > 100
+                    || rate.Fee < 0 || rate.Fee > 1000 || decimal.Round(rate.Fee, 2) != rate.Fee)
+                || rates.Select(rate => rate.MaxKm).Distinct().Count() != rates.Count)
+                throw new InvalidOperationException("Revisa las distancias y los precios de domicilio. Cada distancia debe ser distinta.");
+            branch.DeliveryRates = rates.OrderBy(rate => rate.MaxKm).ToList();
+        }
         if (request.WebOrderingEnabled.HasValue) branch.WebOrderingEnabled = request.WebOrderingEnabled.Value;
         branch.IsActive = request.IsActive;
         branch.Latitude = request.Latitude;

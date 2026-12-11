@@ -7,6 +7,8 @@ namespace Grimorio.Domain.Entities.Organization;
 /// Entidad de rama (sucursal del negocio en Ecuador).
 /// Cada sucursal es aislada en el mismo DB usando BranchId.
 /// </summary>
+public sealed record DeliveryRate(decimal MaxKm, decimal Fee);
+
 public class Branch : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
@@ -19,6 +21,15 @@ public class Branch : BaseEntity
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public string DeliveryRatesJson { get; set; } = "[]";
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public List<DeliveryRate> DeliveryRates
+    {
+        get => System.Text.Json.JsonSerializer.Deserialize<List<DeliveryRate>>(DeliveryRatesJson) ?? [];
+        set => DeliveryRatesJson = System.Text.Json.JsonSerializer.Serialize(value);
+    }
+
     public bool WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; } = true;
 

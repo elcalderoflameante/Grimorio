@@ -5882,6 +5882,8 @@ namespace Grimorio.Infrastructure.Migrations
 
                     b.Property<bool>("WebOrderingEnabled").HasColumnType("boolean");
 
+                    b.Property<string>("DeliveryRatesJson").IsRequired().HasColumnType("text");
+
                     b.ToTable("Branches", "organization");
                 });
 

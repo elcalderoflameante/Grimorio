@@ -1,3 +1,6 @@
+import { getCoordinatesFromAddress } from '../utils/geocoding';
+import { App, Drawer } from 'antd';
+import { LocationMap } from '../components/Branches/LocationMap';
 import { ShoppingCartOutlined } from '@ant-design/icons';
 import { useEffect, useRef, useState } from 'react';
 import { restaurantContact as contact } from './restaurantContent';
@@ -28,7 +31,8 @@ type ModifierGroup = {
 };
 type CartLine = { key: string; dish: PublicMenuItem; labels: string[]; cents: number; quantity: number };
 
-function DishOptions({ dish, onAdd }: { dish: PublicMenuItem; onAdd: (options: number[][]) => void }) {
+function DishOptions({ dish, onAdd }: { dish: PublicMenuItem; onAdd: (options: number[][], quantity: number) => void }) {
+  const [quantity, setQuantity] = useState(1);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const groups = dish.modifierGroups ?? [];
   const quantities = groups.map(group => group.options.map(option => counts[option.id] ?? 0));
@@ -68,8 +72,14 @@ function DishOptions({ dish, onAdd }: { dish: PublicMenuItem; onAdd: (options: n
           </label>;
       })}
     </fieldset>)}
-    <button type="button" className="caldero-outline-button" disabled={!valid} onClick={() => onAdd(quantities)}>
-      Agregar ? {money.format(dish.price + extra)}
+    <div className="caldero-cart-quantity">
+      <span>Cantidad</span>
+      <button type="button" aria-label="Reducir cantidad" disabled={quantity === 1} onClick={() => setQuantity(quantity - 1)}>-</button>
+      <span>{quantity}</span>
+      <button type="button" aria-label="Aumentar cantidad" disabled={quantity === 99} onClick={() => setQuantity(quantity + 1)}>+</button>
+    </div>
+    <button type="button" className="caldero-outline-button" disabled={!valid} onClick={() => onAdd(quantities, quantity)}>
+      Agregar ? {money.format((dish.price + extra) * quantity)}
     </button>
   </div>;
 }
@@ -84,6 +94,7 @@ type PublicBranch = {
   latitude: number | null;
   longitude: number | null;
   webOrderingEnabled: boolean;
+  deliveryRates?: { maxKm: number; fee: number }[];
 };
 
 type BranchDirectory = { defaultBranchId: string | null; branches: PublicBranch[] };
@@ -101,8 +112,15 @@ async function fetchPublic<T>(url: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
-function nearestBranch(branches: PublicBranch[], latitude: number, longitude: number) {
+function distanceKm(latitude: number, longitude: number, targetLatitude: number, targetLongitude: number) {
   const radians = (degrees: number) => degrees * Math.PI / 180;
+  const a = Math.sin(radians(targetLatitude - latitude) / 2) ** 2
+      + Math.cos(radians(latitude)) * Math.cos(radians(targetLatitude))
+      * Math.sin(radians(targetLongitude - longitude) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+}
+
+function nearestBranch(branches: PublicBranch[], latitude: number, longitude: number) {
   let best: PublicBranch | undefined;
   let bestDistance = 5;
 
@@ -110,10 +128,7 @@ function nearestBranch(branches: PublicBranch[], latitude: number, longitude: nu
     if (branch.latitude === null || branch.longitude === null
       || Math.abs(branch.latitude) > 90 || Math.abs(branch.longitude) > 180) continue;
 
-    const a = Math.sin(radians(branch.latitude - latitude) / 2) ** 2
-      + Math.cos(radians(latitude)) * Math.cos(radians(branch.latitude))
-      * Math.sin(radians(branch.longitude - longitude) / 2) ** 2;
-    const distance = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+    const distance = distanceKm(latitude, longitude, branch.latitude, branch.longitude);
     if (distance <= 5 && (!best || distance < bestDistance)) {
       best = branch;
       bestDistance = distance;
@@ -123,6 +138,16 @@ function nearestBranch(branches: PublicBranch[], latitude: number, longitude: nu
 }
 
 export default function RestaurantMenu() {
+  const { notification } = App.useApp();
+  const [cartOpen, setCartOpen] = useState(false);
+  const [pin, setPin] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [reference, setReference] = useState('');
+  const [showMap, setShowMap] = useState(false);
+  const [mapVersion, setMapVersion] = useState(0);
+  const [searchingAddress, setSearchingAddress] = useState(false);
+  const addressRequest = useRef(0);
+  const addressInput = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<string | null>(() => new URLSearchParams(window.location.search).get('categoria'));
   const [directory, setDirectory] = useState<BranchDirectory | null>(null);
   const [branchId, setBranchId] = useState('');
@@ -164,6 +189,12 @@ export default function RestaurantMenu() {
     if (id === branchId) return true;
     if (cart.length > 0 && !window.confirm('Cambiar de sucursal vaciará tu carrito. ¿Continuar?')) return false;
     setCart([]);
+    addressRequest.current++;
+    setSearchingAddress(false);
+    setPin(null);
+    setConfirmed(false);
+    setReference('');
+    setShowMap(false);
     setConfiguring(null);
     setMenu(null);
     setMenuError(false);
@@ -199,6 +230,15 @@ export default function RestaurantMenu() {
 
   const canOrder = branch?.webOrderingEnabled === true;
   const subtotal = cart.reduce((sum, line) => sum + line.cents * line.quantity, 0) / 100;
+  const rates = branch?.deliveryRates ?? [];
+  const distance = pin && branch?.latitude != null && branch.longitude != null
+    ? distanceKm(branch.latitude, branch.longitude, pin.latitude, pin.longitude)
+    : null;
+  const deliveryRate = confirmed && distance !== null
+    ? [...rates].sort((a, b) => a.maxKm - b.maxKm).find(rate => distance <= rate.maxKm)
+    : undefined;
+  const total = deliveryRate ? (Math.round(subtotal * 100) + Math.round(deliveryRate.fee * 100)) / 100 : null;
+  const requiresQuote = rates.length > 0;
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
   function adjustQuantity(key: string, delta: number) {
@@ -206,7 +246,7 @@ export default function RestaurantMenu() {
       ? { ...line, quantity: Math.min(99, line.quantity + delta) } : line).filter(line => line.quantity > 0));
   }
 
-  function addDish(dish: PublicMenuItem, counts: number[][] = []) {
+  function addDish(dish: PublicMenuItem, counts: number[][] = [], quantity = 1) {
     const labels: string[] = [];
     let cents = Math.round(dish.price * 100);
     (dish.modifierGroups ?? []).forEach((group, groupIndex) => group.options.forEach((option, optionIndex) => {
@@ -217,19 +257,41 @@ export default function RestaurantMenu() {
     }));
     const key = JSON.stringify([dish.id, counts]);
     setCart(current => current.some(line => line.key === key)
-      ? current.map(line => line.key === key ? { ...line, quantity: Math.min(99, line.quantity + 1) } : line)
-      : [...current, { key, dish, labels, cents, quantity: 1 }]);
+      ? current.map(line => line.key === key ? { ...line, quantity: Math.min(99, line.quantity + quantity) } : line)
+      : [...current, { key, dish, labels, cents, quantity }]);
     setConfiguring(null);
+    notification.success({ message: 'Agregado al carrito', description: dish.name, placement: 'topRight' });
+  }
+
+  async function searchAddress() {
+    const address = addressInput.current?.value.trim();
+    if (!address) {
+      addressInput.current?.focus();
+      return;
+    }
+    const request = ++addressRequest.current;
+    setSearchingAddress(true);
+    const result = await getCoordinatesFromAddress(`${address}, Ecuador`);
+    if (request !== addressRequest.current) return;
+    setSearchingAddress(false);
+    setShowMap(true);
+    if (!result) {
+      notification.info({ message: 'Puedes marcar la dirección directamente en el mapa' });
+      return;
+    }
+    setPin(result);
+    setConfirmed(false);
+    setMapVersion(version => version + 1);
   }
 
   function sendDeliveryRequest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!branch || !canOrder || !cart.length) return;
+    if (!branch || !canOrder || !cart.length || (requiresQuote && !deliveryRate)) return;
     const fields = new FormData(event.currentTarget);
     const address = String(fields.get('address') ?? '').trim();
     const name = String(fields.get('name') ?? '').trim();
     if (!address || !name) return;
-    const reference = String(fields.get('reference') ?? '').trim();
+
     const message = [
       'Hola, quisiera solicitar un pedido a domicilio.',
       `Sucursal: ${branch.name}`,
@@ -237,8 +299,11 @@ export default function RestaurantMenu() {
       `Subtotal: ${money.format(subtotal)}`,
       `Nombre: ${name}`,
       `Dirección: ${address}`,
-      reference && `Referencia: ${reference}`,
-      '¿Me confirman la cobertura, el costo de envío y el total?',
+      pin && `Mapa: https://www.google.com/maps?q=${pin.latitude},${pin.longitude}`,
+      reference.trim() && `Referencia: ${reference.trim()}`,
+      deliveryRate && `Envío: ${money.format(deliveryRate.fee)}`,
+      total !== null && `Total: ${money.format(total)}`,
+      deliveryRate ? '¿Me confirman el pedido?' : '¿Me confirman la cobertura, el costo de envío y el total?',
     ].filter(Boolean).join('\n');
     window.location.assign(`https://wa.me/${contact.whatsapp}?text=${encodeURIComponent(message)}`);
   }
@@ -254,36 +319,35 @@ export default function RestaurantMenu() {
 
   return (
     <main className="caldero-site caldero-menu-page">
-      <div className="caldero-menu-top">
+      <header className="caldero-menu-top">
         <a href="/" aria-label="Volver al inicio">
           <img src="/restaurant/logo.png" alt="El Caldero Flameante" width="115" />
         </a>
-        <a href="/">Volver al inicio</a>
-        {canOrder && <a href="#carrito" className="caldero-cart-link" aria-label={`Carrito, ${itemCount} productos`}><ShoppingCartOutlined aria-hidden="true" /> <span>{itemCount}</span></a>}
-      </div>
+      {branch && <div className="caldero-branch-picker">
+        <label>
+          Sucursal
+          <select value={branchId} onChange={event => {
+            locationRequest.current++;
+            setLocating(false);
+            setLocationStatus('');
+            const id = event.target.value;
+            if (!changeBranch(id)) return;
+            try { localStorage.setItem(branchPreference, id); } catch { /* Storage may be disabled. */ }
+          }}>
+            {directory?.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        {directory?.branches.some(item => item.latitude !== null && item.longitude !== null)
+          && <button type="button" className="caldero-outline-button" disabled={locating} onClick={findNearest}>
+            Buscar la más cercana
+          </button>}
+        {branch.address && <p>{branch.address}</p>}
+        <p role="status">{locationStatus}</p>
+      </div>}
+        {canOrder && <button type="button" onClick={() => setCartOpen(true)} className="caldero-cart-link" aria-label={`Carrito, ${itemCount} productos`}><ShoppingCartOutlined aria-hidden="true" /> <span>{itemCount}</span></button>}
+      </header>
         <section className="caldero-section" id="sabores" aria-labelledby="flavors-title">
           <div className="caldero-section-heading"><h1 id="flavors-title">Menú</h1></div>
-          {branch && <div className="caldero-branch-picker">
-            <label>
-              Cambiar sucursal
-              <select value={branchId} onChange={event => {
-                locationRequest.current++;
-                setLocating(false);
-                setLocationStatus('');
-                const id = event.target.value;
-                if (!changeBranch(id)) return;
-                try { localStorage.setItem(branchPreference, id); } catch { /* Storage may be disabled. */ }
-              }}>
-                {directory?.branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>
-            {directory?.branches.some(item => item.latitude !== null && item.longitude !== null)
-              && <button type="button" className="caldero-outline-button" disabled={locating} onClick={findNearest}>
-                Buscar la más cercana
-              </button>}
-            {branch.address && <p>{branch.address}</p>}
-            <p role="status">{locationStatus}</p>
-          </div>}
           {branch && !canOrder && <p className="caldero-menu-note">Esta sucursal tiene desactivados los pedidos web.</p>}
           {categories.length > 0 && <div className="caldero-filters" role="group" aria-label="Categorías del menú">
             <button type="button" aria-pressed={!activeCategory} onClick={() => setCategory(null)}>Todo</button>
@@ -304,17 +368,16 @@ export default function RestaurantMenu() {
             <h3>{dish.name}</h3>
             {dish.description && <p>{dish.description}</p>}
             {canOrder && dish.availableForSale && (configuring === dish.id
-              ? <DishOptions dish={dish} onAdd={counts => addDish(dish, counts)} />
+              ? <DishOptions dish={dish} onAdd={(counts, quantity) => addDish(dish, counts, quantity)} />
               : <button type="button" className="caldero-outline-button" onClick={() => {
-                if (dish.modifierGroups?.length) setConfiguring(dish.id);
-                else addDish(dish);
+                setConfiguring(dish.id);
               }}>{dish.modifierGroups?.length ? 'Elegir opciones' : 'Agregar'}</button>)}
             {!dish.availableForSale && <p>No disponible por el momento</p>}
           </article>)}</div>
           <p className="caldero-menu-note"><a href={`https://wa.me/${contact.whatsapp}`} target="_blank" rel="noreferrer">Consultar por WhatsApp ↗</a></p>
         </section>
-      {canOrder && <section className="caldero-section caldero-cart" id="carrito" aria-labelledby="cart-title">
-        <h2 id="cart-title">Tu carrito</h2>
+      {canOrder && <Drawer title="Tu carrito" open={cartOpen} onClose={() => setCartOpen(false)} width={460}>
+        <div className="caldero-cart">
         {cart.length === 0 ? <p>Agrega un plato para preparar tu pedido a domicilio.</p> : <>
           <ul>
             {cart.map(line => <li key={line.key}>
@@ -331,15 +394,39 @@ export default function RestaurantMenu() {
             </li>)}
           </ul>
           <p>Subtotal <strong>{money.format(subtotal)}</strong></p>
-          <p>Confirmamos por WhatsApp la cobertura, el costo de envío y el total.</p>
+          <p>Envío <strong>{deliveryRate ? money.format(deliveryRate.fee) : 'Por confirmar'}</strong></p>
+          {total !== null && <p>Total <strong>{money.format(total)}</strong></p>}
+          {confirmed && requiresQuote && !deliveryRate && <p role="status">
+            {distance === null ? 'No podemos calcular el envío para esta sucursal.' : 'Este punto queda fuera de la cobertura de la sucursal.'}
+          </p>}
           <form key={branchId} onSubmit={sendDeliveryRequest}>
             <label>Nombre<input name="name" autoComplete="name" maxLength={100} required /></label>
-            <label>Dirección de entrega<input name="address" autoComplete="street-address" maxLength={250} required /></label>
-            <label>Referencia (opcional)<input name="reference" maxLength={200} /></label>
-            <button type="submit" className="caldero-button">Continuar por WhatsApp</button>
+            <label>Dirección de entrega<input ref={addressInput} onChange={() => { addressRequest.current++; setSearchingAddress(false); setPin(null); setConfirmed(false); }} name="address" autoComplete="street-address" maxLength={250} required /></label>
+            <button type="button" disabled={searchingAddress} onClick={() => void searchAddress()}>
+              {searchingAddress ? 'Buscando…' : 'Buscar dirección en el mapa'}
+            </button>
+            <button type="button" onClick={() => setShowMap(value => !value)}>
+              {showMap ? 'Ocultar mapa' : 'Marcar punto de entrega en el mapa'}
+            </button>
+            {showMap && <>
+              <p>Toca el mapa para colocar o ajustar el pin.</p>
+              <LocationMap key={mapVersion} latitude={pin?.latitude ?? branch?.latitude ?? undefined}
+                longitude={pin?.longitude ?? branch?.longitude ?? undefined} height="230px"
+                onLocationChange={(latitude, longitude) => { setPin({ latitude, longitude }); setConfirmed(false); }} />
+              {pin && <p role="status">Punto de entrega marcado.</p>}
+            </>}
+            <label>Referencia<input name="reference" maxLength={200} value={reference}
+              required={requiresQuote} onChange={event => { setReference(event.target.value); setConfirmed(false); }} /></label>
+            {requiresQuote && <button type="button" disabled={!pin || !reference.trim() || confirmed}
+              onClick={() => {
+                if (addressInput.current?.value.trim() && addressInput.current.reportValidity()) setConfirmed(true);
+                else addressInput.current?.focus();
+              }}>Confirmar ubicación</button>}
+            <button type="submit" className="caldero-button" disabled={requiresQuote && !deliveryRate}>Continuar por WhatsApp</button>
           </form>
         </>}
-      </section>}
+        </div>
+      </Drawer>}
     </main>
   );
 }
