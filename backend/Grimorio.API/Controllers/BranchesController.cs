@@ -86,6 +86,7 @@ public class BranchesController : ControllerBase
                 LogoUrl = dto.LogoUrl,
                 PublicMenuEnabled = dto.PublicMenuEnabled,
                 PublicOrderingEnabled = dto.PublicOrderingEnabled,
+                WebOrderingEnabled = dto.WebOrderingEnabled,
                 IsActive = dto.IsActive,
                 Latitude = dto.Latitude,
                 Longitude = dto.Longitude

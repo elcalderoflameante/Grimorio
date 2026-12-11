@@ -25,7 +25,7 @@ public sealed class PublicMenuController(GrimorioDbContext db, IConfiguration co
         var preferred = DefaultBranchId();
         var branches = await PublishedBranches()
             .OrderByDescending(branch => branch.Id == preferred).ThenBy(branch => branch.Name).ThenBy(branch => branch.Id)
-            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.PublicOrderingEnabled })
+            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.WebOrderingEnabled })
             .ToListAsync(ct);
         return Ok(new { DefaultBranchId = branches.FirstOrDefault()?.Id, Branches = branches });
     }
@@ -61,6 +61,13 @@ public sealed class PublicMenuController(GrimorioDbContext db, IConfiguration co
                 item.AvailableForSale,
             })
             .ToListAsync(ct);
-        return Ok(items);
+        var choices = await Grimorio.Infrastructure.Features.Menu.WebMenuChoices.LoadAsync(
+            db, selected.Value, items.Where(item => item.AvailableForSale).Select(item => item.Id).ToList(), ct);
+        return Ok(items.Select(item => new
+        {
+            item.Id, item.Name, item.Description, item.ImageUrl, item.Price, item.Category,
+            AvailableForSale = item.AvailableForSale && choices.Availability.GetValueOrDefault(item.Id, false),
+            ModifierGroups = choices.Groups.GetValueOrDefault(item.Id) ?? [],
+        }));
     }
 }

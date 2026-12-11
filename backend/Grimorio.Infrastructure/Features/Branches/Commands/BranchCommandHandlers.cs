@@ -45,6 +45,7 @@ public class UpdateBranchCommandHandler : IRequestHandler<UpdateBranchCommand, B
         branch.LogoUrl = string.IsNullOrWhiteSpace(request.LogoUrl) ? null : request.LogoUrl.Trim();
         branch.PublicMenuEnabled = request.PublicMenuEnabled;
         branch.PublicOrderingEnabled = request.PublicOrderingEnabled;
+        if (request.WebOrderingEnabled.HasValue) branch.WebOrderingEnabled = request.WebOrderingEnabled.Value;
         branch.IsActive = request.IsActive;
         branch.Latitude = request.Latitude;
         branch.Longitude = request.Longitude;

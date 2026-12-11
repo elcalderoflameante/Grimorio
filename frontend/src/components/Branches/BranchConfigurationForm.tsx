@@ -98,6 +98,7 @@ export const BranchConfigurationForm = () => {
         logoUrl: branch?.logoUrl,
         publicMenuEnabled: values.publicMenuEnabled ?? true,
         publicOrderingEnabled: values.publicOrderingEnabled ?? true,
+        webOrderingEnabled: values.webOrderingEnabled ?? false,
         latitude,
         longitude,
       };
@@ -212,10 +213,15 @@ export const BranchConfigurationForm = () => {
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
-              label="Permitir pedidos desde QR"
+              label="Permitir pedidos por QR"
               name="publicOrderingEnabled"
               valuePropName="checked"
             >
+              <Switch />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={12}>
+            <Form.Item label="Permitir pedidos web" name="webOrderingEnabled" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>

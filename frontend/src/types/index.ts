@@ -1,4 +1,4 @@
-﻿// DTOs del backend
+// DTOs del backend
 export interface UserDto {
   employeeId?: string | null;
   employeeName?: string | null;
@@ -414,6 +414,7 @@ export interface BranchDto {
   logoUrl?: string;
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;
+  webOrderingEnabled?: boolean;
   isActive: boolean;
   latitude?: number;
   longitude?: number;
@@ -430,6 +431,7 @@ export interface UpdateBranchDto {
   logoUrl?: string;
   publicMenuEnabled: boolean;
   publicOrderingEnabled: boolean;
+  webOrderingEnabled?: boolean;
   isActive: boolean;
   latitude?: number;
   longitude?: number;

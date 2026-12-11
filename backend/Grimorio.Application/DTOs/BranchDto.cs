@@ -16,6 +16,7 @@ public class BranchDto
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public bool WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
@@ -36,6 +37,7 @@ public class UpdateBranchDto
     public string? LogoUrl { get; set; }
     public bool PublicMenuEnabled { get; set; } = true;
     public bool PublicOrderingEnabled { get; set; } = true;
+    public bool? WebOrderingEnabled { get; set; }
     public bool IsActive { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
