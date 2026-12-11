@@ -1,3 +1,5 @@
+import RestaurantFooter from './RestaurantFooter';
+import RestaurantWhatsApp from './RestaurantWhatsApp';
 import { useEffect, useRef, useState } from 'react';
 import { restaurantContact as contact, restaurantMedia } from './restaurantContent';
 import PublicLoyaltyLink from '../components/Marketing/PublicLoyaltyLink';
@@ -94,7 +96,8 @@ export default function RestaurantHome() {
           </div>
         </section>
       </main>
-      <footer className="caldero-footer"><a href="#inicio"><img src="/restaurant/logo.png" alt="El Caldero Flameante, volver al inicio" width="130" height="91" loading="lazy" /></a><p>Hay lugares. Y hay experiencias.<br /><span>© {new Date().getFullYear()} El Caldero Flameante</span></p></footer>
+      <RestaurantWhatsApp />
+      <RestaurantFooter />
     </div>
   );
 }

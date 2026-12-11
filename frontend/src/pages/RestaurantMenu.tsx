@@ -1,3 +1,5 @@
+import RestaurantFooter from './RestaurantFooter';
+import RestaurantWhatsApp from './RestaurantWhatsApp';
 import { getCoordinatesFromAddress } from '../utils/geocoding';
 import { App, Drawer } from 'antd';
 import { LocationMap } from '../components/Branches/LocationMap';
@@ -318,7 +320,7 @@ export default function RestaurantMenu() {
   }, []);
 
   return (
-    <main className="caldero-site caldero-menu-page">
+    <div className="caldero-site caldero-menu-page">
       <header className="caldero-menu-top">
         <a href="/" aria-label="Volver al inicio">
           <img src="/restaurant/logo.png" alt="El Caldero Flameante" width="115" />
@@ -346,6 +348,7 @@ export default function RestaurantMenu() {
       </div>}
         {canOrder && <button type="button" onClick={() => setCartOpen(true)} className="caldero-cart-link" aria-label={`Carrito, ${itemCount} productos`}><ShoppingCartOutlined aria-hidden="true" /> <span>{itemCount}</span></button>}
       </header>
+      <main>
         <section className="caldero-section" id="sabores" aria-labelledby="flavors-title">
           <div className="caldero-section-heading"><h1 id="flavors-title">Menú</h1></div>
           {branch && !canOrder && <p className="caldero-menu-note">Esta sucursal tiene desactivados los pedidos web.</p>}
@@ -427,6 +430,9 @@ export default function RestaurantMenu() {
         </>}
         </div>
       </Drawer>}
-    </main>
+      </main>
+      <RestaurantFooter />
+      {!cartOpen && <RestaurantWhatsApp />}
+    </div>
   );
 }
