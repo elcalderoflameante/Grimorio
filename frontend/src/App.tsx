@@ -5,6 +5,7 @@ import esES from 'antd/locale/es_ES';
 import { useAuth } from './context/useAuth';
 import Login from './pages/Login';
 import RestaurantHome from './pages/RestaurantHome';
+import RestaurantMenu from './pages/RestaurantMenu';
 import PublicTableRequest from './pages/PublicTableRequest';
 import PublicLoyaltyCard from './pages/PublicLoyaltyCard';
 import PublicLoyaltyEnrollment from './pages/PublicLoyaltyEnrollment';
@@ -103,6 +104,7 @@ export default function App() {
             }
           />
 
+          <Route path="/menu" element={<RestaurantMenu />} />
           <Route path="/" element={<RootRoute />} />
         </Routes>
       </BrowserRouter>

@@ -25,7 +25,7 @@ public sealed class PublicMenuController(GrimorioDbContext db, IConfiguration co
         var preferred = DefaultBranchId();
         var branches = await PublishedBranches()
             .OrderByDescending(branch => branch.Id == preferred).ThenBy(branch => branch.Name).ThenBy(branch => branch.Id)
-            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude })
+            .Select(branch => new { branch.Id, branch.Name, branch.Address, branch.Latitude, branch.Longitude, branch.PublicOrderingEnabled })
             .ToListAsync(ct);
         return Ok(new { DefaultBranchId = branches.FirstOrDefault()?.Id, Branches = branches });
     }
