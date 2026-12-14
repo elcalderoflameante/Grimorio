@@ -29,7 +29,8 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
     {
         var areas = await db.InventoryCountAreas.Where(x => x.BranchId == branch).Include(x => x.Members).Include(x => x.Rules).AsSplitQuery().OrderBy(x => x.Name).ToListAsync(ct);
         return new(areas.Select(x => new InventoryCountAreaDto { Id = x.Id, Name = x.Name, IsActive = x.IsActive,
-                UserIds = x.Members.Select(m => m.UserId).ToList(), Rules = x.Rules.Select(r => new InventoryCountRuleDto(r.ArticleId, r.WarehouseId, r.Frequency, r.WeekDay)).ToList() }).ToList(),
+                UserIds = x.Members.Select(m => m.UserId).ToList(), Rules = x.Rules.OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id)
+                    .Select(r => new InventoryCountRuleDto(r.ArticleId, r.WarehouseId, r.Frequency, r.WeekDay)).ToList() }).ToList(),
             await db.Users.Where(UserAccessPolicy.ActiveAccount).Where(x => x.BranchId == branch).OrderBy(x => x.FirstName).Select(x => new CountOptionDto(x.Id, x.FirstName + " " + x.LastName)).ToListAsync(ct),
             await db.InventoryArticles.Where(x => x.BranchId == branch && x.IsActive).OrderBy(x => x.Name).Select(x => new CountArticleOptionDto(x.Id, x.Name, x.BaseUnit!.Symbol)).ToListAsync(ct),
             await db.Warehouses.Where(x => x.BranchId == branch && x.IsActive).OrderBy(x => x.Name).Select(x => new CountOptionDto(x.Id, x.Name)).ToListAsync(ct));
@@ -65,8 +66,9 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
             db.InventoryCountMembers.Add(member);
         }
         foreach (var rule in area.Rules.Where(x => !dto.Rules.Any(r => r.ArticleId == x.ArticleId && r.WarehouseId == x.WarehouseId)).ToList()) db.Remove(rule);
-        foreach (var rule in dto.Rules)
+        for (var index = 0; index < dto.Rules.Count; index++)
         {
+            var rule = dto.Rules[index];
             var entity = area.Rules.SingleOrDefault(x => x.ArticleId == rule.ArticleId && x.WarehouseId == rule.WarehouseId);
             if (entity == null)
             {
@@ -75,6 +77,7 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
                 db.InventoryCountRules.Add(entity);
             }
             entity.Frequency = rule.Frequency; entity.WeekDay = rule.WeekDay;
+            entity.SortOrder = index;
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); dto.Id = area.Id; return dto;
     }
@@ -96,7 +99,8 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         var articles = await db.InventoryArticles.Where(x => x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
         var warehouses = await db.Warehouses.Where(x => x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
         return area.Rules.Where(r => articles.Contains(r.ArticleId) && warehouses.Contains(r.WarehouseId)
-            && IsDue(r.Frequency, r.WeekDay, date, completed.Where(x => x.ArticleId == r.ArticleId && x.WarehouseId == r.WarehouseId).Select(x => x.BusinessDate))).ToList();
+            && IsDue(r.Frequency, r.WeekDay, date, completed.Where(x => x.ArticleId == r.ArticleId && x.WarehouseId == r.WarehouseId).Select(x => x.BusinessDate)))
+            .OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).ToList();
     }
 
     public async Task<List<InventoryCountDueDto>> Mine(Guid branch, CancellationToken ct)
@@ -131,13 +135,22 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         {
             var a = articles[r.ArticleId]; var w = warehouses[r.WarehouseId];
             count.Lines.Add(new() { BranchId = branch, ArticleId = a.Id, ArticleName = a.Name, WarehouseId = w.Id, WarehouseName = w.Name,
-                UnitId = a.BaseUnitId, UnitSymbol = a.BaseUnit!.Symbol, Frequency = r.Frequency });
+                UnitId = a.BaseUnitId, UnitSymbol = a.BaseUnit!.Symbol, Frequency = r.Frequency, SortOrder = count.Lines.Count });
         }
         // Recounts preserve the original article/unit snapshot even if the configuration changed.
-        foreach (var l in recount?.Lines ?? [])
+        foreach (var l in (recount?.Lines ?? []).OrderBy(l => l.SortOrder).ThenBy(l => l.WarehouseName).ThenBy(l => l.ArticleName).ThenBy(l => l.Id))
             if (!count.Lines.Any(x => x.ArticleId == l.ArticleId && x.WarehouseId == l.WarehouseId))
                 count.Lines.Add(new() { BranchId = branch, ArticleId = l.ArticleId, ArticleName = l.ArticleName, WarehouseId = l.WarehouseId,
-                    WarehouseName = l.WarehouseName, UnitId = l.UnitId, UnitSymbol = l.UnitSymbol, Frequency = l.Frequency });
+                    WarehouseName = l.WarehouseName, UnitId = l.UnitId, UnitSymbol = l.UnitSymbol, Frequency = l.Frequency, SortOrder = count.Lines.Count });
+        if (recount != null)
+        {
+            // New recounts follow current area order; retired snapshot items stay at the end.
+            var positions = area.Rules.OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id)
+                .Select((rule, index) => (rule, index)).ToDictionary(x => (x.rule.ArticleId, x.rule.WarehouseId), x => x.index);
+            var ordered = count.Lines.OrderBy(l => positions.GetValueOrDefault((l.ArticleId, l.WarehouseId), int.MaxValue))
+                .ThenBy(l => l.SortOrder).ToList();
+            for (var index = 0; index < ordered.Count; index++) ordered[index].SortOrder = index;
+        }
         if (count.Lines.Count == 0) throw new InvalidOperationException("No hay articulos pendientes para esta area.");
         db.StaffInventoryCounts.Add(count); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Map(count, false);
     }
@@ -211,6 +224,6 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
 
     private static StaffInventoryCountDto Map(StaffInventoryCount x, bool supervisor) => new(x.Id, x.AreaId, x.AreaName, x.BusinessDate,
         x.CounterName, x.Status, x.SubmittedAt, x.ReviewedAt, x.ReviewerName, x.ReviewNotes, x.RecountOfId,
-        x.Lines.OrderBy(l => l.WarehouseName).ThenBy(l => l.ArticleName).Select(l => new InventoryCountLineDto(l.Id, l.ArticleId, l.ArticleName,
+        x.Lines.OrderBy(l => l.SortOrder).ThenBy(l => l.WarehouseName).ThenBy(l => l.ArticleName).ThenBy(l => l.Id).Select(l => new InventoryCountLineDto(l.Id, l.ArticleId, l.ArticleName,
             l.WarehouseName, l.UnitSymbol, l.Quantity, supervisor ? l.ExpectedQuantity : null, supervisor ? l.Quantity - l.ExpectedQuantity : null, l.CountedAt, l.Notes)).ToList());
 }

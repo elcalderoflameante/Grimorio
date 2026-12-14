@@ -15,7 +15,7 @@ const users = ['Jessica Chicaiza', 'Gisell Pin', 'Ashly Fernandez', 'Katherine E
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-features=LocalNetworkAccessChecks'] });
 let current;
 try {
-  for (const [width, height] of [[390, 844], [1024, 768], [1440, 900]]) {
+  for (const [width, height] of (process.env.COUNT_AREA_WIDTH ? [[Number(process.env.COUNT_AREA_WIDTH), 900]] : [[390, 844], [1024, 768], [1440, 900]])) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 600 }); current = page;
     let area = structuredClone(original); const writes = [], errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -65,12 +65,45 @@ try {
     assert.equal(writes.length, 1, 'Required article and warehouse still block invalid saves');
     await choose('Articulo y unidad 12', 'Bebida de reserva 13 (un)'.replace(/[()]/g, '\\$&'), 'Bebida de reserva 13');
     await choose('Bodega 12', 'ECF-Principal');
-    await save(); await modal.waitFor({ state: 'hidden' });
     const expected = structuredClone(original); expected.rules[0].weekDay = 3; expected.rules.splice(1, 1);
     expected.rules.push({ articleId: 'article-12', warehouseId: 'main', frequency: 'Daily', weekDay: 1 });
-    assert.deepEqual(writes[1], expected, 'Add/remove/toggle sends only intended rule changes');
+    const moveExpected = (from, to) => { const [item] = expected.rules.splice(from, 1); expected.rules.splice(to, 0, item); };
+    const verifyFirst = async () => {
+      const article = articles.find(a => a.id === expected.rules[0].articleId);
+      await page.waitForFunction(label => document.querySelector('[aria-label="Articulo y unidad 1"]')?.parentElement.querySelector('.ant-select-content-value')?.getAttribute('title') === label, `${article.name} (un)`);
+    };
+    await region.evaluate(el => { el.scrollTop = 0; });
+    assert.ok(await page.getByLabel('Subir articulo 1', { exact: true }).isDisabled());
+    assert.ok(await page.getByLabel('Bajar articulo 12', { exact: true }).isDisabled());
+    await page.getByLabel('Bajar articulo 1', { exact: true }).click(); moveExpected(0, 1); await verifyFirst();
+    await page.getByLabel('Subir articulo 2', { exact: true }).click(); moveExpected(1, 0); await verifyFirst();
+    const handle = page.getByLabel('Arrastrar articulo 1', { exact: true });
+    await handle.focus(); await handle.press('Space');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Arrastrar articulo 1"]')?.getAttribute('aria-pressed') === 'true');
+    await handle.press('ArrowDown'); await page.waitForTimeout(300); await handle.press('Space');
+    moveExpected(0, 1); await verifyFirst();
+    if (width >= 768) {
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(300);
+      await region.evaluate(el => { el.scrollTop = 0; });
+      const first = await page.getByLabel('Arrastrar articulo 1', { exact: true }).boundingBox();
+      const third = await page.getByLabel('Arrastrar articulo 3', { exact: true }).boundingBox();
+      const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label'), { x: first.x + first.width / 2, y: first.y + first.height / 2 });
+      assert.equal(hit, 'Arrastrar articulo 1', `Drag handle is unobstructed: ${JSON.stringify({ first, third })}`);
+      await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2); await page.mouse.down();
+      await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 + 8, { steps: 3 });
+      await page.waitForFunction(() => document.querySelector('[aria-label="Arrastrar articulo 1"]')?.getAttribute('aria-pressed') === 'true');
+      await page.mouse.move(third.x + third.width / 2, third.y + third.height / 2, { steps: 12 });
+      await page.waitForTimeout(200); await page.mouse.up();
+      moveExpected(0, 2); await verifyFirst();
+    }
+    await save(); await modal.waitFor({ state: 'hidden' });
+    assert.deepEqual(writes[1], expected, 'Buttons, keyboard and pointer drag preserve all rule data while changing array order');
+    await open(); await verifyFirst();
+    assert.equal(writes.length, 2, 'Opening does not save or reorder');
+    await modal.screenshot({ path: resolve(output, `ordered-${width}.png`) });
     assert.deepEqual(errors, []);
-    console.log(`Count area ${width}px passed: compact layout, sticky header/footer, unchanged saves, daily/weekly values, required validation and row editing.`);
+    console.log(`Count area ${width}px passed: layout, sticky controls, unchanged saves, validation, row editing, order buttons, keyboard and drag persistence.`);
     await page.close();
   }
 } catch (error) {

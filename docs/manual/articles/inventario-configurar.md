@@ -13,7 +13,8 @@ Antes de comenzar, comprueba que las personas, artículos y bodegas estén activ
 5. Pulsa **Agregar artículo** por cada combinación de artículo y bodega.
 6. Selecciona **Artículo y unidad**, **Bodega** y **Frecuencia**.
 7. Si la frecuencia es semanal, elige **Día semanal**.
-8. Guarda el área y comprueba sus responsables y artículos en la lista.
+8. Ordena las filas con el asa de arrastre o con las flechas de subir y bajar.
+9. Guarda el área y comprueba sus responsables y artículos en la lista.
 
 ![Formulario de áreas y frecuencias con usuarios y artículos ficticios](asset:inventario-configuracion)
 
@@ -33,6 +34,14 @@ El catálogo muestra usuarios activos de la sucursal; comprueba también sus per
 Una combinación de **artículo y bodega** tiene una sola área responsable, incluso si el área anterior está inactiva. Para trasladarla, quítala del área anterior antes de agregarla a otra.
 
 Las cantidades se registran en la unidad base del artículo. No se configura una conversión de presentación de compra dentro del conteo.
+
+El orden guardado se aplica a los nuevos conteos, también en la app Android.
+Los borradores y documentos ya iniciados conservan su orden y sus observaciones.
+Un reconteo nuevo usa el orden actual y conserva al final los artículos originales
+que ya no están asignados al área.
+Ordenar no cambia cantidades, frecuencias, existencias ni la validación de artículos duplicados.
+Puedes ordenar con teclado desde el asa: espacio, flechas y espacio para confirmar,
+o Escape para cancelar. El cambio se aplica al guardar el área.
 
 | Frecuencia | Comportamiento |
 | --- | --- |

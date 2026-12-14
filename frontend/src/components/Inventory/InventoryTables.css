@@ -98,6 +98,12 @@
 .inventory-count-rules-table .count-rule-frequency { inline-size: 16%; }
 .inventory-count-rules-table .count-rule-day { inline-size: 18%; }
 .inventory-count-rules-table .count-rule-action { inline-size: 64px; }
+.inventory-count-rules-table .count-rule-order { inline-size: 112px; }
+.count-rule-order-controls { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.inventory-count-rules-table .count-rule-order-controls .ant-btn { inline-size: 28px; block-size: 32px; padding: 0; }
+.count-rule-drag-handle { cursor: grab; touch-action: none; }
+.count-rule-drag-handle:active { cursor: grabbing; }
+.inventory-count-rules-table .count-rule-dragging { position: relative; z-index: 3; background: var(--ant-color-bg-container, #fffaf0); box-shadow: 0 2px 8px #0002; }
 .inventory-count-rules-table th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--ant-color-bg-layout, #f4ead9); text-align: start; font-weight: 600; border-block-end: 1px solid #e8dfd1; overflow-wrap: anywhere; }
 .inventory-count-rules-table th, .inventory-count-rules-table td { padding: 8px; vertical-align: top; }
 .inventory-count-rules-table tbody tr + tr td { border-block-start: 1px solid #e8dfd1; }
@@ -134,3 +140,4 @@
   .inventory-filters > .ant-select, .inventory-filters > .ant-input-search, .inventory-filters > .ant-picker { flex-basis: 100%; }
 }
 @media (pointer: coarse) { .inventory-actions .ant-btn-icon-only, .inventory-count-rules-table .ant-btn-icon-only { inline-size: 44px; block-size: 44px; } }
+@media (pointer: coarse) { .inventory-count-rules-table .count-rule-order-controls .ant-btn { inline-size: 44px; block-size: 44px; } }

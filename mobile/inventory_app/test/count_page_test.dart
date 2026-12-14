@@ -25,6 +25,43 @@ Json draft() => {
 };
 
 void main() {
+  testWidgets('Count displays server order without sorting articles', (
+    tester,
+  ) async {
+    final count = draft();
+    count['lines'] = ['Longaniza', 'Carne', 'Agua']
+        .map(
+          (name) => <String, dynamic>{
+            ...(draft()['lines'] as List).first as Json,
+            'id': name,
+            'articleName': name,
+          },
+        )
+        .toList();
+    final api = InventoryApi(
+      client: MockClient((_) async => http.Response(jsonEncode(count), 200)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CountPage(api: api, initial: count),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('Longaniza')).dy,
+      lessThan(tester.getTopLeft(find.text('Carne')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Carne')).dy,
+      lessThan(tester.getTopLeft(find.text('Agua')).dy),
+    );
+    await tester.tap(find.byTooltip('Actualizar conteo'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Longaniza')).dy,
+      lessThan(tester.getTopLeft(find.text('Agua')).dy),
+    );
+    api.close();
+  });
   testWidgets('Zero is a completed observation and enables submission', (
     tester,
   ) async {

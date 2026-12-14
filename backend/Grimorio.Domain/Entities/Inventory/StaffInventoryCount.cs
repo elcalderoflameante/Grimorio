@@ -18,6 +18,7 @@ public class InventoryCountMember : BaseEntity
 
 public class InventoryCountRule : BaseEntity
 {
+    public int SortOrder { get; set; }
     public Guid AreaId { get; set; }
     public Guid ArticleId { get; set; }
     public Guid WarehouseId { get; set; }
@@ -44,6 +45,7 @@ public class StaffInventoryCount : BaseEntity
 
 public class StaffInventoryCountLine : BaseEntity
 {
+    public int SortOrder { get; set; }
     public Guid CountId { get; set; }
     public Guid ArticleId { get; set; }
     public Guid WarehouseId { get; set; }

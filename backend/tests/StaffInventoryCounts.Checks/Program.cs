@@ -138,6 +138,56 @@ Check(historical.AreaName == "Bar" && historical.Lines.Single().ArticleId == art
     && historical.Lines.Single().Quantity == 0, "Area edits preserve historical count names, articles and quantities");
 var today = BranchTimeZone.DateFromUtc(DateTime.UtcNow, branch.TimeZoneId);
 Check((await service.List(branchId, today, today, null, default)).Count == 2, "History includes original and recount");
+
+var orderedArticles = new[] { "Zanahoria", "Carne", "Embutido" }.Select(name => new InventoryArticle {
+    BranchId = branchId, Name = name, BaseUnitId = unit.Id, CategoryId = category.Id, Type = ArticleType.Ingredient }).ToArray();
+db.AddRange(orderedArticles); await db.SaveChangesAsync();
+var orderedArea = await service.SaveArea(branchId, new() { Name = "Ordered kitchen", UserIds = [actor.UserId],
+    Rules = orderedArticles.Select(a => new InventoryCountRuleDto(a.Id, warehouse.Id, "Daily", 3)).ToList() }, default);
+db.ChangeTracker.Clear();
+orderedArea.Rules.Reverse();
+await service.SaveArea(branchId, orderedArea, default);
+db.ChangeTracker.Clear();
+var expectedOrder = orderedArea.Rules.Select(r => r.ArticleId).ToArray();
+var persistedOrder = (await service.Catalog(branchId, default)).Areas.Single(a => a.Id == orderedArea.Id);
+Check(persistedOrder.Rules.Select(r => r.ArticleId).SequenceEqual(expectedOrder), "Custom order survives save and reload");
+Check(persistedOrder.Rules.All(r => r.Frequency == "Daily" && r.WeekDay == 3), "Ordering preserves frequencies and weekly settings");
+Check((await db.InventoryCountRules.Where(r => r.AreaId == orderedArea.Id).OrderBy(r => r.SortOrder).Select(r => r.SortOrder).ToListAsync()).SequenceEqual(new[] { 0, 1, 2 }), "Stored positions are consecutive");
+await Reject(() => service.SaveArea(branchId, new() { Id = orderedArea.Id, Name = orderedArea.Name, UserIds = orderedArea.UserIds,
+    Rules = [orderedArea.Rules[0], orderedArea.Rules[0]] }, default), "Ordering cannot bypass duplicate rules");
+var orderedCount = await service.Start(branchId, orderedArea.Id, default);
+Check(orderedCount.Lines.Select(l => l.ArticleId).SequenceEqual(expectedOrder), "New count follows configured order, not alphabetic names");
+orderedArea.Rules = [orderedArea.Rules[2], orderedArea.Rules[0], orderedArea.Rules[1]];
+await service.SaveArea(branchId, orderedArea, default);
+db.ChangeTracker.Clear();
+var draftAgain = await service.Start(branchId, orderedArea.Id, default);
+Check(draftAgain.Id == orderedCount.Id && draftAgain.Lines.Select(l => l.ArticleId).SequenceEqual(expectedOrder), "Open draft keeps its original order after configuration changes");
+foreach (var line in draftAgain.Lines) await service.SaveLine(branchId, draftAgain.Id, line.Id, new(2, "Ordered observation"), default);
+await service.Submit(branchId, draftAgain.Id, default);
+db.ChangeTracker.Clear();
+var submittedOrder = await service.Detail(branchId, draftAgain.Id, false, default);
+Check(submittedOrder.Lines.Select(l => l.ArticleId).SequenceEqual(expectedOrder) && submittedOrder.Lines.All(l => l.Quantity == 2 && l.ExpectedQuantity == 0), "Saving quantities and submission preserve order and comparison snapshots");
+await service.Review(branchId, draftAgain.Id, new("Dismissed", "Ordering test only"), default);
+var nextCount = await service.Start(branchId, orderedArea.Id, default);
+Check(nextCount.Id != draftAgain.Id && nextCount.Lines.Select(l => l.ArticleId).SequenceEqual(orderedArea.Rules.Select(r => r.ArticleId)), "Next count uses updated area order");
+foreach (var line in nextCount.Lines) await service.SaveLine(branchId, nextCount.Id, line.Id, new(0, ""), default);
+await service.Submit(branchId, nextCount.Id, default);
+await service.Review(branchId, nextCount.Id, new("RecountRequested", "Verify order"), default);
+orderedArea.Rules = [orderedArea.Rules[0], orderedArea.Rules[2]];
+await service.SaveArea(branchId, orderedArea, default);
+var orderedRecount = await service.Start(branchId, orderedArea.Id, default);
+var recountOrder = orderedArea.Rules.Select(r => r.ArticleId).Concat(nextCount.Lines.Where(l => !orderedArea.Rules.Any(r => r.ArticleId == l.ArticleId)).Select(l => l.ArticleId));
+Check(orderedRecount.RecountOfId == nextCount.Id && orderedRecount.Lines.Select(l => l.ArticleId).SequenceEqual(recountOrder)
+    && orderedRecount.Lines.Count == 3, "New recount uses current order and retains removed snapshot items at the end");
+var legacyCount = new StaffInventoryCount { BranchId = branchId, AreaId = orderedArea.Id, AreaName = "Legacy", Status = "Reviewed", BusinessDate = today, CounterUserId = actor.UserId };
+foreach (var a in orderedArticles) legacyCount.Lines.Add(new() { BranchId = branchId, ArticleId = a.Id, ArticleName = a.Name,
+    WarehouseId = warehouse.Id, WarehouseName = warehouse.Name, UnitId = unit.Id, UnitSymbol = unit.Symbol, Quantity = 1, ExpectedQuantity = 5 });
+db.StaffInventoryCounts.Add(legacyCount); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+var legacyOrder = await service.Detail(branchId, legacyCount.Id, false, default);
+Check(legacyOrder.Lines.Select(l => l.ArticleName).SequenceEqual(new[] { "Carne", "Embutido", "Zanahoria" }) && legacyOrder.Lines.All(l => l.Quantity == 1 && l.ExpectedQuantity == 5), "Legacy zero positions retain previous alphabetic display and observations");
+Check(await db.WarehouseStock.Where(s => s.Id == stock.Id).Select(s => s.Quantity).SingleAsync() == 10
+    && !await db.StockMovements.AnyAsync(s => s.BranchId == branchId) && !await db.StockReservations.AnyAsync(s => s.BranchId == branchId), "Reordering never changes stock, movements or reservations");
+Check(!db.Database.HasPendingModelChanges(), "Migration snapshot matches inventory count model");
 Console.WriteLine($"{checks} staff inventory count checks passed, including isolated PostgreSQL persistence.");
 
 sealed class CheckUser : ICurrentUserContext
