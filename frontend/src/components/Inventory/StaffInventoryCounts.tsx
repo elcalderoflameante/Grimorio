@@ -162,23 +162,29 @@ export default function StaffInventoryCounts() {
         {selected.reviewNotes && <Alert style={{ marginTop: 16 }} type="info" title={selected.reviewNotes} description={`${selected.reviewerName ?? ''} · ${selected.reviewedAt ? formatBranchDateTime(selected.reviewedAt) : ''}`} />}
       </>}
     </Drawer>
-    <Modal className="inventory-modal" forceRender open={!!editing} title={editing?.id ? 'Editar área de conteo' : 'Nueva área de conteo'} width={1000} onCancel={() => setEditing(undefined)} onOk={() => void save()} confirmLoading={saving}>
+    <Modal className="inventory-modal inventory-count-area-modal" forceRender open={!!editing} title={editing?.id ? 'Editar área de conteo' : 'Nueva área de conteo'} width={1000} onCancel={() => setEditing(undefined)} onOk={() => void save()} confirmLoading={saving}>
       <Form form={form} layout="vertical">
-        <Form.Item name="name" label="Nombre" rules={[{ required: true, whitespace: true, max: 120 }]}><Input placeholder="Cocina, bar, mesas…" /></Form.Item>
-        <Form.Item name="isActive" label="Área activa" valuePropName="checked"><Switch /></Form.Item>
+        <div className="inventory-count-area-heading">
+          <Form.Item name="name" label="Nombre" rules={[{ required: true, whitespace: true, max: 120 }]}><Input placeholder="Cocina, bar, mesas…" /></Form.Item>
+          <Form.Item name="isActive" label="Área activa" valuePropName="checked"><Switch /></Form.Item>
+        </div>
         <Form.Item name="userIds" label="Personas autorizadas" rules={[{ required: true, type: 'array', min: 1 }]}><Select mode="multiple" showSearch optionFilterProp="label" options={catalog?.users.map(u => ({ value: u.id, label: u.name }))} /></Form.Item>
         <Form.List name="rules">{(fields, { add, remove }) => <>
-          {fields.map(field => <section key={field.key} className="inventory-rule">
-            <div className="inventory-rule-fields">
-              <Form.Item name={[field.name, 'articleId']} label="Artículo y unidad" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={catalog?.articles.map(a => ({ value: a.id, label: `${a.name} (${a.unitSymbol})` }))} /></Form.Item>
-              <Form.Item name={[field.name, 'warehouseId']} label="Bodega" rules={[{ required: true }]}><Select options={catalog?.warehouses.map(w => ({ value: w.id, label: w.name }))} /></Form.Item>
-              <Form.Item name={[field.name, 'frequency']} label="Frecuencia" rules={[{ required: true }]}><Select options={[{ value: 'Daily', label: 'Diaria' }, { value: 'Weekly', label: 'Semanal' }]} /></Form.Item>
-              <Form.Item noStyle shouldUpdate>{() => form.getFieldValue(['rules', field.name, 'frequency']) === 'Weekly'
-                ? <Form.Item name={[field.name, 'weekDay']} label="Día semanal" rules={[{ required: true }]}><Select options={days.map((label, value) => ({ label, value }))} /></Form.Item>
-                : <Form.Item name={[field.name, 'weekDay']} hidden><Input /></Form.Item>}</Form.Item>
-              <Tooltip title="Quitar articulo"><Button aria-label={`Quitar articulo ${field.name + 1}`} icon={<DeleteOutlined />} danger onClick={() => remove(field.name)} /></Tooltip>
-            </div>
-          </section>)}
+          <div className="inventory-count-rules" role="region" aria-label="Articulos del area de conteo" tabIndex={0}>
+            <table className="inventory-count-rules-table">
+              <colgroup><col className="count-rule-article" /><col className="count-rule-warehouse" /><col className="count-rule-frequency" /><col className="count-rule-day" /><col className="count-rule-action" /></colgroup>
+              <thead><tr><th scope="col">Artículo y unidad</th><th scope="col">Bodega</th><th scope="col">Frecuencia</th><th scope="col">Día semanal</th><th scope="col"><span className="count-rule-action-label">Acciones</span></th></tr></thead>
+              <tbody>{fields.map(field => <tr key={field.key}>
+                <td><Form.Item name={[field.name, 'articleId']} label="Artículo y unidad" rules={[{ required: true }]}><Select aria-label={`Articulo y unidad ${field.name + 1}`} showSearch optionFilterProp="label" options={catalog?.articles.map(a => ({ value: a.id, label: `${a.name} (${a.unitSymbol})` }))} /></Form.Item></td>
+                <td><Form.Item name={[field.name, 'warehouseId']} label="Bodega" rules={[{ required: true }]}><Select aria-label={`Bodega ${field.name + 1}`} options={catalog?.warehouses.map(w => ({ value: w.id, label: w.name }))} /></Form.Item></td>
+                <td><Form.Item name={[field.name, 'frequency']} label="Frecuencia" rules={[{ required: true }]}><Select aria-label={`Frecuencia ${field.name + 1}`} options={[{ value: 'Daily', label: 'Diaria' }, { value: 'Weekly', label: 'Semanal' }]} /></Form.Item></td>
+                <td><Form.Item noStyle shouldUpdate>{() => form.getFieldValue(['rules', field.name, 'frequency']) === 'Weekly'
+                  ? <Form.Item name={[field.name, 'weekDay']} label="Día semanal" rules={[{ required: true }]}><Select aria-label={`Dia semanal ${field.name + 1}`} options={days.map((label, value) => ({ label, value }))} /></Form.Item>
+                  : <><span className="count-rule-not-applicable" aria-label={`Dia semanal no aplica al articulo ${field.name + 1}`}>-</span><Form.Item name={[field.name, 'weekDay']} hidden><Input /></Form.Item></>}</Form.Item></td>
+                <td><Tooltip title="Quitar articulo"><Button aria-label={`Quitar articulo ${field.name + 1}`} icon={<DeleteOutlined />} danger onClick={() => remove(field.name)} /></Tooltip></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
           <Button onClick={() => add({ frequency: 'Daily', weekDay: 1 })} icon={<PlusOutlined />}>Agregar artículo</Button>
         </>}</Form.List>
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>Los artículos semanales siguen pendientes desde el día elegido hasta que se cuenten esa semana. Un artículo de una misma bodega tiene una sola área responsable.</Typography.Paragraph>

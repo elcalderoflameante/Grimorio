@@ -89,11 +89,25 @@
 .inventory-drawer .ant-drawer-body { min-block-size: 0; }
 .inventory-drawer .ant-drawer-footer { max-block-size: 45dvh; overflow-y: auto; }
 .inventory-review-context { position: sticky; top: 0; z-index: 3; background: var(--ant-color-bg-container, #fffaf0); padding-block: 8px 12px; margin-block-end: 12px; border-block-end: 1px solid #e8dfd1; overflow-wrap: anywhere; }
-.inventory-rule { padding-block: 12px; border-block-end: 1px solid #e8dfd1; margin-block-end: 12px; }
-.inventory-rule-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 12px; align-items: start; }
-.inventory-rule-fields .ant-select { inline-size: 100%; }
-.inventory-rule-fields .ant-form-item { min-inline-size: 0; }
-.inventory-rule-fields > .ant-btn { grid-column: -2 / -1; }
+.inventory-count-area-heading { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 16px; }
+.inventory-count-area-modal .ant-form-item { margin-block-end: 16px; }
+.inventory-count-rules { max-block-size: min(42dvh, 420px); overflow: auto; scroll-padding-block-start: 48px; margin-block-end: 12px; border: 1px solid #e8dfd1; border-radius: 6px; }
+.inventory-count-rules:focus-visible { outline: 2px solid var(--ant-color-primary, #b88a35); outline-offset: 2px; }
+.inventory-count-rules-table { inline-size: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.inventory-count-rules-table .count-rule-warehouse { inline-size: 22%; }
+.inventory-count-rules-table .count-rule-frequency { inline-size: 16%; }
+.inventory-count-rules-table .count-rule-day { inline-size: 18%; }
+.inventory-count-rules-table .count-rule-action { inline-size: 64px; }
+.inventory-count-rules-table th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--ant-color-bg-layout, #f4ead9); text-align: start; font-weight: 600; border-block-end: 1px solid #e8dfd1; overflow-wrap: anywhere; }
+.inventory-count-rules-table th, .inventory-count-rules-table td { padding: 8px; vertical-align: top; }
+.inventory-count-rules-table tbody tr + tr td { border-block-start: 1px solid #e8dfd1; }
+.inventory-count-rules-table .ant-form-item { margin: 0; }
+.inventory-count-rules-table .ant-form-item-label { display: none; }
+.inventory-count-rules-table .ant-select { inline-size: 100%; min-inline-size: 0; }
+.inventory-count-rules-table .ant-btn-icon-only { inline-size: 32px; block-size: 32px; }
+.inventory-count-rules-table .ant-form-item-explain { overflow-wrap: anywhere; }
+.count-rule-not-applicable { display: block; padding-block: 7px; color: var(--ant-color-text-secondary, #777); }
+.count-rule-action-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .inventory-recipe-grid { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(160px, 190px) 110px; gap: 12px; }
 .inventory-recipe-notes { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; }
 .inventory-ingredient-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(150px, 180px) minmax(0, 1fr) 42px; gap: 10px; align-items: start; }
@@ -105,9 +119,18 @@
 @media (max-width: 767px) {
   .inventory-modal { top: 8px; padding-block-end: 8px; }
   .inventory-modal .ant-modal-container { max-block-size: calc(100dvh - 16px); padding: 16px; }
-  .inventory-rule-fields, .inventory-recipe-grid, .inventory-recipe-notes, .inventory-ingredient-grid, .inventory-step-grid,
+  .inventory-recipe-grid, .inventory-recipe-notes, .inventory-ingredient-grid, .inventory-step-grid,
   .inventory-production-bodegas, .inventory-production-quantity { grid-template-columns: minmax(0, 1fr); }
-  .inventory-rule-fields > .ant-btn { grid-column: auto; justify-self: end; }
+  .inventory-count-rules { max-block-size: 42dvh; scroll-padding-block-start: 0; }
+  .inventory-count-rules-table, .inventory-count-rules-table tbody, .inventory-count-rules-table tr, .inventory-count-rules-table td { display: block; }
+  .inventory-count-rules-table thead, .inventory-count-rules-table colgroup { display: none; }
+  .inventory-count-rules-table tr { padding: 12px; border-block-end: 1px solid #e8dfd1; }
+  .inventory-count-rules-table th, .inventory-count-rules-table td { padding: 0; }
+  .inventory-count-rules-table tbody tr + tr td { border: 0; }
+  .inventory-count-rules-table .ant-form-item { margin-block-end: 12px; }
+  .inventory-count-rules-table .ant-form-item-label { display: block; }
+  .inventory-count-rules-table td:last-child { text-align: end; }
+  .inventory-count-rules-table .count-rule-not-applicable { display: none; }
   .inventory-filters > .ant-select, .inventory-filters > .ant-input-search, .inventory-filters > .ant-picker { flex-basis: 100%; }
 }
-@media (pointer: coarse) { .inventory-actions .ant-btn-icon-only { inline-size: 44px; block-size: 44px; } }
+@media (pointer: coarse) { .inventory-actions .ant-btn-icon-only, .inventory-count-rules-table .ant-btn-icon-only { inline-size: 44px; block-size: 44px; } }
