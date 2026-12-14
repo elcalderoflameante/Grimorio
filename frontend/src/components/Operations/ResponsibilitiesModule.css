@@ -1,0 +1,58 @@
+.responsibilities { min-inline-size: 0; }
+.responsibilities-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-inline-size: 0; }
+.responsibilities-heading h4.ant-typography { margin: 0; overflow-wrap: anywhere; }
+.responsibilities-heading > .ant-btn { flex-shrink: 0; }
+.responsibilities-error { margin-block-start: 12px; overflow-wrap: anywhere; }
+.responsibilities .ant-tabs-content-holder { min-inline-size: 0; }
+.responsibilities-view { inline-size: 100%; margin-block: 12px 16px; }
+.responsibilities-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-block-end: 16px;
+  border-block-end: 1px solid var(--ant-color-border-secondary, #dfd9ce);
+}
+.responsibilities-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-block-size: 74px;
+  padding: 8px 12px;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.responsibilities-metric span { font-size: 12px; overflow-wrap: anywhere; }
+.responsibilities-metric strong { font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.responsibilities-metric[data-status='Pending'] strong { color: #78621b; }
+.responsibilities-metric[data-status='Overdue'] strong { color: #a0372d; }
+.responsibilities-metric[data-status='Completed'] strong { color: #366548; }
+.responsibilities-metric[data-status='CompletedWithIssue'] strong { color: #925219; }
+.responsibilities-metric:hover, .responsibilities-metric[aria-pressed='true'] { background: var(--ant-control-item-bg-hover, rgba(126, 108, 76, .08)); }
+.responsibilities-metric[aria-pressed='true'] { border-block-end-color: var(--ant-color-primary, #9a6b25); }
+.responsibilities-metric:focus-visible { outline: 2px solid var(--ant-color-primary, #9a6b25); outline-offset: -2px; }
+.responsibilities-filters > .ant-select { flex: 0 1 196px; min-inline-size: 150px; }
+.responsibilities-warnings { margin-block-end: 14px; }
+.responsibilities-warning-list { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.responsibilities .personal-meta + .ant-tag { margin-block-start: 6px; }
+.ant-modal.responsibilities-modal .ant-modal-body { overflow-wrap: anywhere; }
+.responsibilities-modal .ant-picker, .responsibilities-modal .ant-input-number { inline-size: 100%; }
+.responsibilities-modal .ant-form-item { margin-block-end: 16px; }
+.responsibilities-modal .ant-form > .ant-row { margin-inline: 0 !important; }
+.responsibilities-checklist { display: grid; justify-items: stretch; gap: 8px; margin-block: 12px 18px; }
+.responsibilities-checklist > .ant-btn { justify-self: start; }
+.responsibilities-check { min-inline-size: 0; padding-block-start: 10px; border-block-start: 1px solid var(--ant-color-border-secondary, #dfd9ce); }
+.responsibilities-transfer-context { margin-block-end: 16px; }
+.responsibilities-evidence { display: block; max-inline-size: 100%; max-block-size: 68dvh; margin-inline: auto; object-fit: contain; }
+
+@media (max-width: 575px) {
+  .responsibilities-modal .ant-form > .ant-row > .ant-col { padding-inline: 0 !important; }
+  .responsibilities-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .responsibilities-metric { min-block-size: 64px; padding-inline: 8px; }
+  .responsibilities-filters > .ant-select { flex: 1 1 150px; min-inline-size: 0; }
+  .responsibilities-filters > .ant-picker { inline-size: 130px; }
+}
