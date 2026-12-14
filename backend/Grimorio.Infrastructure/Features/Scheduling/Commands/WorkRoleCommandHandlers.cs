@@ -23,6 +23,7 @@ public class CreateWorkRoleCommandHandler : IRequestHandler<CreateWorkRoleComman
 
         var workRole = new WorkRole
         {
+            BranchId = workArea.BranchId,
             Name = request.Name,
             Description = request.Description,
             WorkAreaId = request.WorkAreaId,

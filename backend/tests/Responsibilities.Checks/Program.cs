@@ -43,7 +43,7 @@ var second = new Employee { BranchId = branchId, PositionId = position.Id, First
 var firstUser = new User { Id = actor.UserId, BranchId = branchId, EmployeeId = employee.Id, FirstName = "Ana", LastName = "Checks", Email = employee.Email, PasswordHash = "test-only" };
 var secondUser = new User { BranchId = branchId, EmployeeId = second.Id, FirstName = "Maria", LastName = "Checks", Email = second.Email, PasswordHash = "test-only" };
 var workArea = new WorkArea { BranchId = branchId, Name = "Mesas" };
-var role = new WorkRole { BranchId = branchId, WorkAreaId = workArea.Id, Name = "Mesera" };
+var role = new WorkRole { WorkAreaId = workArea.Id, Name = "Mesera" };
 var localDate = BranchTimeZone.DateFromUtc(DateTime.UtcNow, branch.TimeZoneId);
 var shift = new ShiftAssignment { BranchId = branchId, EmployeeId = employee.Id, Date = localDate.ToDateTime(TimeOnly.MinValue), StartTime = TimeSpan.Zero, EndTime = new TimeSpan(23, 59, 0), WorkAreaId = workArea.Id, WorkRoleId = role.Id };
 var secondShift = new ShiftAssignment { BranchId = branchId, EmployeeId = second.Id, Date = shift.Date, StartTime = shift.StartTime, EndTime = shift.EndTime, WorkAreaId = workArea.Id, WorkRoleId = role.Id };
@@ -54,6 +54,12 @@ var slot = await service.SaveNamed(branchId, "positions", new() { Name = "Mesera
 var assignment = await service.SaveAssignment(branchId, new() { PositionId = slot.Id, EmployeeId = employee.Id, FromDate = localDate, ToDate = localDate.AddDays(6), ShiftStartTime = TimeSpan.Zero }, default);
 await Rejected(() => service.SaveAssignment(branchId, new() { PositionId = slot.Id, EmployeeId = second.Id, FromDate = localDate, ToDate = localDate.AddDays(6), ShiftStartTime = TimeSpan.Zero }, default), "Two owners for one position");
 await Rejected(() => service.SaveTask(Guid.NewGuid(), new() { AreaId = area.Id, PositionId = slot.Id, Name = "Cross branch", AnchorDate = localDate }, default), "Cross branch references");
+Check((await service.Catalog(branchId, default)).WorkRoles.Any(x => x.Id == role.Id && x.AreaName == workArea.Name), "Legacy roles are listed by their work area branch");
+var otherBranch = Guid.NewGuid();
+Check((await service.Catalog(otherBranch, default)).WorkRoles.All(x => x.Id != role.Id), "Other branches cannot list this role");
+await Rejected(() => service.SaveNamed(otherBranch, "positions", new() { Name = "Mesera", WorkRoleId = role.Id }, default), "Other branches cannot link this role");
+var newRole = await new CreateWorkRoleCommandHandler(db).Handle(new() { Name = "Apoyo", WorkAreaId = workArea.Id }, default);
+Check(await db.WorkRoles.AnyAsync(x => x.Id == newRole.Id && x.BranchId == branchId), "New roles inherit their work area branch");
 var definition = await service.SaveTask(branchId, new() { AreaId = area.Id, PositionId = slot.Id, Name = "Revisar bano", AnchorDate = localDate, PhotoMode = "BeforeAndAfter", Checklist = [new() { Key = "soap", Label = "Jabon", Options = ["Suficiente", "Agotado"], AttentionOptions = ["Agotado"] }] }, default);
 await service.Generate(branchId, default); await service.Generate(branchId, default);
 Check(await db.ResponsibilityActivities.CountAsync(x => x.BranchId == branchId) == 1, "Repeated generation must not duplicate work");

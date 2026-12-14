@@ -14,6 +14,9 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
     private static T Read<T>(string value) => JsonSerializer.Deserialize<T>(value, Json)!;
     private static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);
 
+    private IQueryable<Grimorio.Domain.Entities.Scheduling.WorkRole> SchedulingRoles(Guid branch) =>
+        db.WorkRoles.Where(x => !x.IsDeleted && !x.WorkArea!.IsDeleted && x.WorkArea.BranchId == branch);
+
     private async Task Lock(Guid branch, CancellationToken ct) =>
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({$"responsibilities:{branch}"}))", ct);
 
@@ -32,7 +35,7 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         {
             Areas = await db.ResponsibilityAreas.Where(x => x.BranchId == branch).OrderBy(x => x.Name).Select(x => new ResponsibilityNamedDto { Id = x.Id, Name = x.Name, IsActive = x.IsActive }).ToListAsync(ct),
             Positions = await db.ResponsibilityPositions.Where(x => x.BranchId == branch).OrderBy(x => x.Name).Select(x => new ResponsibilityNamedDto { Id = x.Id, Name = x.Name, IsActive = x.IsActive, WorkRoleId = x.WorkRoleId, RoleSlot = x.RoleSlot }).ToListAsync(ct),
-            WorkRoles = await db.WorkRoles.Where(x => x.BranchId == branch && !x.IsDeleted && !x.WorkArea!.IsDeleted)
+            WorkRoles = await SchedulingRoles(branch)
                 .OrderBy(x => x.WorkArea!.Name).ThenBy(x => x.Name)
                 .Select(x => new ResponsibilityWorkRoleDto(x.Id, x.Name, x.WorkArea!.Name)).ToListAsync(ct),
             Employees = employees.Select(x => new ResponsibilityEmployeeDto(x.Id, $"{x.FirstName} {x.LastName}".Trim(), users.Contains(x.Id))).ToList(),
@@ -56,7 +59,7 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         {
             if (dto.RoleSlot is < 1 || (dto.RoleSlot.HasValue && !dto.WorkRoleId.HasValue))
                 throw new InvalidOperationException("Selecciona un rol de Horarios y un numero de casillero valido.");
-            if (dto.WorkRoleId.HasValue && !await db.WorkRoles.AnyAsync(x => x.Id == dto.WorkRoleId && x.BranchId == branch && !x.IsDeleted, ct))
+            if (dto.WorkRoleId.HasValue && !await SchedulingRoles(branch).AnyAsync(x => x.Id == dto.WorkRoleId, ct))
                 throw new InvalidOperationException("Selecciona un rol de Horarios de esta sucursal.");
             if (await db.ResponsibilityPositions.AnyAsync(x => x.BranchId == branch && x.Id != dto.Id && x.Name.ToLower() == name.ToLower(), ct)) throw new InvalidOperationException("Ya existe un puesto con ese nombre.");
             var position = dto.Id == Guid.Empty ? new ResponsibilityPosition { BranchId = branch } : await db.ResponsibilityPositions.SingleOrDefaultAsync(x => x.Id == dto.Id && x.BranchId == branch, ct) ?? throw new InvalidOperationException("Puesto no encontrado.");
