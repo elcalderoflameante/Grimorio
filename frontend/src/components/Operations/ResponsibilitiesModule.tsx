@@ -17,8 +17,8 @@ const photos = [{ value: 'None', label: 'Sin foto obligatoria' }, { value: 'Afte
 const states: Record<string, [string, string]> = { Pending: ['gold', 'Pendiente'], Overdue: ['red', 'Vencida'], Completed: ['green', 'Realizada'], CompletedWithIssue: ['orange', 'Revisada con novedad'] };
 type Kind = 'areas' | 'positions' | 'tasks' | 'assignments';
 type Editable = ResponsibilityNamed | ResponsibilityTask | ResponsibilityAssignment;
-type EditorValues = Partial<ResponsibilityTask & ResponsibilityAssignment> & { period?: [Dayjs, Dayjs]; anchor?: Dayjs; shiftStart?: Dayjs };
-const emptyCatalog: ResponsibilityCatalog = { areas: [], positions: [], tasks: [], assignments: [], employees: [] };
+type EditorValues = Partial<ResponsibilityTask & ResponsibilityAssignment & ResponsibilityNamed> & { period?: [Dayjs, Dayjs]; anchor?: Dayjs; shiftStart?: Dayjs };
+const emptyCatalog: ResponsibilityCatalog = { areas: [], positions: [], tasks: [], assignments: [], employees: [], workRoles: [] };
 
 export default function ResponsibilitiesModule() {
   const { message } = App.useApp();
@@ -34,7 +34,7 @@ export default function ResponsibilitiesModule() {
   const [transfer, setTransfer] = useState<ResponsibilityActivity>();
   const [image, setImage] = useState<string>();
   const [form] = Form.useForm<EditorValues>();
-  const [transferForm] = Form.useForm<{ employeeId: string; reason: string }>();
+  const [transferForm] = Form.useForm<{ employeeId: string; reason: string; includeShiftPending?: boolean }>();
   const stage = Form.useWatch('stage', form);
   const frequency = Form.useWatch('frequency', form);
   const load = useCallback(async () => {
@@ -66,7 +66,10 @@ export default function ResponsibilitiesModule() {
     setSaving(true);
     try {
       const id = editor.value?.id;
-      if (editor.kind === 'areas' || editor.kind === 'positions') await responsibilityApi.saveNamed(editor.kind, { id, name: values.name, isActive: values.isActive });
+      if (editor.kind === 'areas' || editor.kind === 'positions') await responsibilityApi.saveNamed(editor.kind, {
+        id, name: values.name, isActive: values.isActive,
+        workRoleId: values.workRoleId ?? null, roleSlot: values.workRoleId ? values.roleSlot ?? null : null,
+      });
       if (editor.kind === 'tasks') await responsibilityApi.saveTask({ ...values, id, anchorDate: values.anchor!.format('YYYY-MM-DD'),
         intervalMinutes: values.stage === 'DuringShift' ? values.intervalMinutes : null });
       if (editor.kind === 'assignments') await responsibilityApi.saveAssignment({ id, positionId: values.positionId, employeeId: values.employeeId,
@@ -82,7 +85,7 @@ export default function ResponsibilitiesModule() {
   const transferActivity = async () => {
     if (!transfer) return;
     const values = await transferForm.validateFields(); setSaving(true);
-    try { await responsibilityApi.transfer(transfer.id, values.employeeId, values.reason); setTransfer(undefined); await load(); message.success('Responsable reemplazada; cambio registrado en el historial.'); }
+    try { await responsibilityApi.transfer(transfer.id, values.employeeId, values.reason, values.includeShiftPending); setTransfer(undefined); await load(); message.success('Reemplazo registrado en el historial.'); }
     catch (error) { message.error(formatError(error)); }
     finally { setSaving(false); }
   };
@@ -90,6 +93,11 @@ export default function ResponsibilitiesModule() {
     {canManage && <Button icon={<PlusOutlined />} onClick={() => openEditor(kind)}>Agregar {kind === 'areas' ? 'área' : 'puesto'}</Button>}
     <Table rowKey="id" dataSource={catalog[kind]} columns={[
       { title: 'Nombre', dataIndex: 'name' }, { title: 'Estado', render: (_, row: ResponsibilityNamed) => <Tag color={row.isActive ? 'green' : 'default'}>{row.isActive ? 'Activo' : 'Inactivo'}</Tag> },
+      ...(kind === 'positions' ? [{ title: 'Asignación', render: (_: unknown, row: ResponsibilityNamed) => {
+        if (!row.workRoleId) return 'Por rotación';
+        const role = catalog.workRoles.find(x => x.id === row.workRoleId);
+        return `${role ? `${role.areaName} / ${role.name}` : 'Rol no disponible'} · ${row.roleSlot ? `Casillero #${row.roleSlot}` : 'Todos los casilleros'}`;
+      } }] : []),
       { title: '', render: (_, row: ResponsibilityNamed) => canManage && <Button icon={<EditOutlined />} onClick={() => openEditor(kind, row)}>Editar</Button> },
     ]} />
   </Space>;
@@ -113,7 +121,7 @@ export default function ResponsibilitiesModule() {
         ]} />
       </> },
       { key: 'areas', label: 'Áreas', children: namedTable('areas') },
-      { key: 'positions', label: 'Puestos operativos', children: <><Alert showIcon type="info" style={{ marginBottom: 16 }} title="Ejemplos: Mesera 1, Mesera 2, Cocina 1. Estos puestos no cambian permisos ni cargos de nómina." />{namedTable('positions')}</> },
+      { key: 'positions', label: 'Puestos operativos', children: namedTable('positions') },
       { key: 'tasks', label: 'Tareas y frecuencias', children: <>
         {canManage && <Button style={{ marginBottom: 16 }} icon={<PlusOutlined />} onClick={() => openEditor('tasks')}>Crear tarea</Button>}
         <Table rowKey="id" dataSource={catalog.tasks} scroll={{ x: 800 }} columns={[
@@ -122,8 +130,7 @@ export default function ResponsibilitiesModule() {
           { title: 'Estado', render: (_, t: ResponsibilityTask) => t.isActive ? 'Activa' : 'Inactiva' }, { title: '', render: (_, t: ResponsibilityTask) => canManage && <Button onClick={() => openEditor('tasks', t)}>Editar</Button> },
         ]} />
       </> },
-      { key: 'assignments', label: 'Rotaciones por semana y turno', children: <>
-        <Alert showIcon type="info" style={{ marginBottom: 16 }} title="Asigna cada puesto a una persona durante un periodo. La hora inicial debe coincidir con su turno guardado en Personal → Horarios. Los días libres no generan actividades." description="Cambiar una rotación no modifica actividades ya generadas. Usa Reemplazar en la jornada para cubrir una ausencia." />
+      { key: 'assignments', label: 'Rotaciones manuales', children: <>
         {canManage && <Button style={{ marginBottom: 16 }} icon={<PlusOutlined />} onClick={() => openEditor('assignments')}>Asignar puesto</Button>}
         <Table rowKey="id" dataSource={catalog.assignments} scroll={{ x: 750 }} columns={[
           { title: 'Puesto', render: (_, a: ResponsibilityAssignment) => names('positions', a.positionId) }, { title: 'Empleado', render: (_, a: ResponsibilityAssignment) => employeeName(a.employeeId) },
@@ -135,6 +142,17 @@ export default function ResponsibilitiesModule() {
     <Modal title={editor?.value ? 'Editar configuración' : 'Nueva configuración'} open={!!editor} onCancel={() => { if (!saving) setEditor(undefined); }} onOk={() => void save()} confirmLoading={saving} width={720} destroyOnHidden>
       <Form form={form} layout="vertical">
         {editor?.kind !== 'assignments' && <Form.Item name="name" label="Nombre" rules={[{ required: true, whitespace: true, max: editor?.kind === 'tasks' ? 160 : 120 }]}><Input /></Form.Item>}
+        {editor?.kind === 'positions' && <>
+          <Form.Item name="workRoleId" label="Rol de Horarios">
+            <Select allowClear showSearch optionFilterProp="label" placeholder="Sin vínculo: rotación manual"
+              options={catalog.workRoles.map(x => ({ value: x.id, label: `${x.areaName} / ${x.name}` }))} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(previous, current) => previous.workRoleId !== current.workRoleId}>
+            {({ getFieldValue }) => getFieldValue('workRoleId') && <Form.Item name="roleSlot" label="Casillero" extra="En blanco: todos los turnos confirmados de este rol." rules={[{ type: 'integer', min: 1 }]}>
+              <InputNumber min={1} precision={0} placeholder="Todos" />
+            </Form.Item>}
+          </Form.Item>
+        </>}
         {editor?.kind === 'tasks' && <>
           <Row gutter={16}><Col span={12}><Form.Item name="areaId" label="Área" rules={[{ required: true }]}><Select options={catalog.areas.filter(x => x.isActive).map(x => ({ value: x.id, label: x.name }))} /></Form.Item></Col><Col span={12}><Form.Item name="positionId" label="Puesto responsable" rules={[{ required: true }]}><Select options={catalog.positions.filter(x => x.isActive).map(x => ({ value: x.id, label: x.name }))} /></Form.Item></Col></Row>
           <Form.Item name="instructions" label="Instrucciones"><Input.TextArea maxLength={2000} rows={3} /></Form.Item>
@@ -154,7 +172,7 @@ export default function ResponsibilitiesModule() {
           </Space>)}<Button onClick={() => add({ key: `check-${Date.now()}`, label: '', options: ['Conforme', 'Requiere atención'], attentionOptions: ['Requiere atención'] })}>Agregar control</Button></>}</Form.List>
         </>}
         {editor?.kind === 'assignments' && <>
-          <Form.Item name="positionId" label="Puesto operativo" rules={[{ required: true }]}><Select options={catalog.positions.filter(x => x.isActive).map(x => ({ value: x.id, label: x.name }))} /></Form.Item>
+          <Form.Item name="positionId" label="Puesto operativo" rules={[{ required: true }]}><Select options={catalog.positions.filter(x => x.isActive && (!x.workRoleId || x.id === (editor?.value as ResponsibilityAssignment | undefined)?.positionId)).map(x => ({ value: x.id, label: x.name }))} /></Form.Item>
           <Form.Item name="employeeId" label="Empleado" rules={[{ required: true }]}><Select showSearch optionFilterProp="label" options={catalog.employees.map(x => ({ value: x.id, label: `${x.name}${x.hasUser ? '' : ' (sin usuario vinculado)'}` }))} /></Form.Item>
           <Form.Item name="period" label="Vigencia de la rotación" rules={[{ required: true }]}><DatePicker.RangePicker /></Form.Item>
           <Form.Item name="shiftStart" label="Hora inicial del turno en Horarios" rules={[{ required: true }]}><TimePicker format="HH:mm" minuteStep={5} /></Form.Item>
@@ -172,7 +190,11 @@ export default function ResponsibilitiesModule() {
     </Modal>
     <Modal open={!!image} title="Evidencia privada" footer={null} onCancel={() => setImage(undefined)}>{image && <img src={image} alt="Evidencia de la actividad" style={{ width: '100%' }} />}</Modal>
     <Modal open={!!transfer} title="Reemplazar responsable" confirmLoading={saving} onCancel={() => { if (!saving) setTransfer(undefined); }} onOk={() => void transferActivity()}>
-      <Form form={transferForm} layout="vertical"><Form.Item name="employeeId" label="Persona que cubrirá esta actividad" rules={[{ required: true }]}><Select options={catalog.employees.filter(x => x.id !== transfer?.employeeId).map(x => ({ value: x.id, label: x.name }))} /></Form.Item><Form.Item name="reason" label="Motivo del reemplazo" rules={[{ required: true, whitespace: true, max: 500 }]}><Input.TextArea /></Form.Item></Form>
+      <Form form={transferForm} layout="vertical">
+        <Form.Item name="employeeId" label="Persona que cubrirá esta actividad" rules={[{ required: true }]}><Select options={catalog.employees.filter(x => x.id !== transfer?.employeeId).map(x => ({ value: x.id, label: x.name }))} /></Form.Item>
+        <Form.Item name="reason" label="Motivo del reemplazo" rules={[{ required: true, whitespace: true, max: 500 }]}><Input.TextArea /></Form.Item>
+        <Form.Item name="includeShiftPending" valuePropName="checked"><Checkbox>Incluir las demás tareas pendientes de esta persona en el mismo turno</Checkbox></Form.Item>
+      </Form>
     </Modal>
   </div>;
 }

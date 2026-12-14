@@ -4,6 +4,7 @@ using Grimorio.Application.DTOs;
 using Grimorio.Application.Features.Scheduling.Commands;
 using Grimorio.Domain.Entities.Scheduling;
 using Grimorio.Infrastructure.Persistence;
+using Grimorio.Infrastructure.Services;
 
 namespace Grimorio.Infrastructure.Features.Scheduling.Commands;
 
@@ -16,7 +17,7 @@ internal static class EffectiveShiftTemplateCapacity
         Guid workAreaId,
         Guid workRoleId,
         TimeSpan startTime,
-        TimeSpan endTime,
+        TimeSpan? endTime,
         CancellationToken cancellationToken)
     {
         var utcDayStart = DateTime.SpecifyKind(date.Date, DateTimeKind.Utc);
@@ -43,7 +44,7 @@ internal static class EffectiveShiftTemplateCapacity
                         st.WorkAreaId == workAreaId &&
                         st.WorkRoleId == workRoleId &&
                         st.StartTime == startTime &&
-                        st.EndTime == endTime)
+                        (!endTime.HasValue || st.EndTime == endTime))
                     .Sum(st => st.RequiredCount);
             }
         }
@@ -56,7 +57,7 @@ internal static class EffectiveShiftTemplateCapacity
                 st.WorkAreaId == workAreaId &&
                 st.WorkRoleId == workRoleId &&
                 st.StartTime == startTime &&
-                st.EndTime == endTime &&
+                (!endTime.HasValue || st.EndTime == endTime) &&
                 !st.IsDeleted)
             .SumAsync(st => st.RequiredCount, cancellationToken);
     }
@@ -187,7 +188,9 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
         var startDate = request.StartDate.Date;
         var endDate = request.EndDate.Date;
         var assignments = request.Assignments;
-        var today = DateTime.SpecifyKind(DateTime.UtcNow.Date, DateTimeKind.Utc);
+        var timeZone = await _context.Branches.Where(b => b.Id == request.BranchId)
+            .Select(b => b.TimeZoneId).SingleOrDefaultAsync(cancellationToken);
+        var today = BranchTimeZone.DateFromUtc(DateTime.UtcNow, timeZone).ToDateTime(TimeOnly.MinValue);
 
         if (!request.AllowPastDateModification && startDate < today.Date)
             throw new InvalidOperationException("No se pueden confirmar ni modificar turnos de fechas anteriores.");
@@ -207,6 +210,7 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
             .Where(e =>
                 employeeIds.Contains(e.Id) &&
                 e.BranchId == request.BranchId &&
+                e.IsActive &&
                 !e.IsDeleted)
             .ToDictionaryAsync(e => e.Id, cancellationToken);
         if (employees.Count != employeeIds.Count)
@@ -256,6 +260,16 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
                     $"Los turnos del {group.Key.Date:dd/MM/yyyy} superan los cupos de la plantilla.");
         }
 
+        foreach (var group in assignments.Where(a => a.RoleSlot.HasValue)
+            .GroupBy(a => new { Date = a.Date.Date, a.WorkAreaId, a.WorkRoleId, a.StartTime }))
+        {
+            var capacity = await EffectiveShiftTemplateCapacity.GetAsync(_context, request.BranchId,
+                group.Key.Date, group.Key.WorkAreaId, group.Key.WorkRoleId, group.Key.StartTime, null, cancellationToken);
+            if (group.Any(a => a.RoleSlot < 1 || a.RoleSlot > capacity) ||
+                group.Select(a => a.RoleSlot).Distinct().Count() != group.Count())
+                throw new InvalidOperationException($"Los casilleros del {group.Key.Date:dd/MM/yyyy} no coinciden con la plantilla.");
+        }
+
         var existingAssignments = await _context.ShiftAssignments
             .Where(sa =>
                 sa.BranchId == request.BranchId &&
@@ -264,14 +278,35 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
                 (request.AllowPastDateModification || sa.Date >= today) &&
                 !sa.IsDeleted)
             .ToListAsync(cancellationToken);
-        foreach (var existing in existingAssignments)
+        var qualifications = (await _context.EmployeeWorkRoles.AsNoTracking()
+            .Where(x => !x.IsDeleted && employeeIds.Contains(x.EmployeeId) && roleIds.Contains(x.WorkRoleId))
+            .Select(x => new { x.EmployeeId, x.WorkRoleId }).ToListAsync(cancellationToken))
+            .Select(x => (x.EmployeeId, x.WorkRoleId)).ToHashSet();
+        foreach (var item in assignments)
         {
-            existing.IsDeleted = true;
-            existing.DeletedAt = DateTime.UtcNow;
+            var alreadyScheduled = existingAssignments.Any(a => a.EmployeeId == item.EmployeeId &&
+                a.Date == item.Date.Date && a.WorkRoleId == item.WorkRoleId && a.WorkAreaId == item.WorkAreaId &&
+                a.StartTime == item.StartTime && a.EndTime == item.EndTime && (a.RoleSlot == item.RoleSlot || a.RoleSlot == null));
+            if (!alreadyScheduled && !qualifications.Contains((item.EmployeeId, item.WorkRoleId)))
+                throw new InvalidOperationException(
+                    $"{employees[item.EmployeeId].FirstName} {employees[item.EmployeeId].LastName} no tiene habilitado el rol {roles[item.WorkRoleId].Name}.");
         }
 
-        var createdAssignments = assignments.Select(item =>
+        var retained = new HashSet<Guid>();
+        var savedAssignments = assignments.Select(item =>
         {
+            var unchanged = existingAssignments.FirstOrDefault(a => a.EmployeeId == item.EmployeeId &&
+                a.Date == item.Date.Date && a.StartTime == item.StartTime && a.EndTime == item.EndTime &&
+                a.WorkAreaId == item.WorkAreaId && a.WorkRoleId == item.WorkRoleId &&
+                (a.RoleSlot == item.RoleSlot || (a.RoleSlot == null && item.RoleSlot.HasValue)) &&
+                a.BreakDuration == item.BreakDuration && a.LunchDuration == item.LunchDuration && a.Notes == item.Notes);
+            if (unchanged != null)
+            {
+                unchanged.RoleSlot = item.RoleSlot;
+                retained.Add(unchanged.Id);
+                return unchanged;
+            }
+
             var breakMinutes = item.BreakDuration?.TotalMinutes ?? 0;
             var lunchMinutes = item.LunchDuration?.TotalMinutes ?? 0;
             var totalMinutes = (item.EndTime - item.StartTime).TotalMinutes - breakMinutes - lunchMinutes;
@@ -287,16 +322,22 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
                 LunchDuration = item.LunchDuration,
                 WorkAreaId = item.WorkAreaId,
                 WorkRoleId = item.WorkRoleId,
+                RoleSlot = item.RoleSlot,
                 WorkedHours = (decimal)(totalMinutes / 60.0),
                 Notes = item.Notes,
                 IsApproved = false,
             };
         }).ToList();
 
-        _context.ShiftAssignments.AddRange(createdAssignments);
+        foreach (var existing in existingAssignments.Where(a => !retained.Contains(a.Id)))
+        {
+            existing.IsDeleted = true;
+            existing.DeletedAt = DateTime.UtcNow;
+        }
+        _context.ShiftAssignments.AddRange(savedAssignments.Where(a => !retained.Contains(a.Id)));
         await _context.SaveChangesAsync(cancellationToken);
 
-        return createdAssignments.Select(assignment => new ShiftAssignmentDto
+        return savedAssignments.Select(assignment => new ShiftAssignmentDto
         {
             Id = assignment.Id,
             EmployeeId = assignment.EmployeeId,
@@ -310,6 +351,7 @@ public class ReplaceWeeklyShiftAssignmentsCommandHandler
             WorkAreaName = areas[assignment.WorkAreaId].Name,
             WorkAreaColor = areas[assignment.WorkAreaId].Color,
             WorkRoleId = assignment.WorkRoleId,
+            RoleSlot = assignment.RoleSlot,
             WorkRoleName = roles[assignment.WorkRoleId].Name,
             WorkedHours = assignment.WorkedHours,
             Notes = assignment.Notes,
@@ -407,6 +449,9 @@ public class UpdateShiftAssignmentCommandHandler : IRequestHandler<UpdateShiftAs
 
         shiftAssignment.EmployeeId = request.EmployeeId;
         shiftAssignment.BranchId = employee.BranchId;
+        if (shiftAssignment.Date.Date != request.Date.Date || shiftAssignment.StartTime != request.StartTime ||
+            shiftAssignment.EndTime != request.EndTime)
+            shiftAssignment.RoleSlot = null;
         shiftAssignment.Date = request.Date;
         shiftAssignment.StartTime = request.StartTime;
         shiftAssignment.EndTime = request.EndTime;

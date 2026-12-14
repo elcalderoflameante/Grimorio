@@ -70,6 +70,7 @@ public class ShiftTemplate : Grimorio.SharedKernel.BaseEntity
 /// </summary>
 public class ShiftAssignment : Grimorio.SharedKernel.BaseEntity
 {
+    public int? RoleSlot { get; set; }
     public Guid EmployeeId { get; set; }
     public DateTime Date { get; set; }
     public TimeSpan StartTime { get; set; }

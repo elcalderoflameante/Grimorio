@@ -451,6 +451,11 @@ public class SchedulingController : ControllerBase
     public async Task<IActionResult> ReplaceWeeklyShiftAssignments(
         [FromBody] ReplaceWeeklyShiftAssignmentsCommand command)
     {
+        if (!Guid.TryParse(User.FindFirst("BranchId")?.Value, out var branchId))
+            return Unauthorized("BranchId no valido en el token.");
+        if (command.BranchId != branchId)
+            return Forbid();
+
         try
         {
             command.AllowPastDateModification = User.IsInRole(AppConstants.Roles.Admin);

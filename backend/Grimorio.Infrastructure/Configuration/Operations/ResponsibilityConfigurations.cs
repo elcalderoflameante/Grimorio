@@ -47,7 +47,7 @@ public class ResponsibilityActivityConfiguration : BaseEntityConfiguration<Respo
         b.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Grimorio.Domain.Entities.Scheduling.ShiftAssignment>().WithMany().HasForeignKey(x => x.ShiftAssignmentId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.BranchId, x.TaskId, x.ShiftAssignmentId, x.Sequence }).IsUnique();
-        b.HasIndex(x => new { x.BranchId, x.TaskId, x.WorkDate, x.AvailableAtUtc }).IsUnique();
+        b.HasIndex(x => new { x.BranchId, x.TaskId, x.WorkDate, x.AvailableAtUtc });
         b.HasIndex(x => new { x.BranchId, x.EmployeeId, x.WorkDate });
         b.HasIndex(x => new { x.BranchId, x.WorkDate, x.Status });
     }

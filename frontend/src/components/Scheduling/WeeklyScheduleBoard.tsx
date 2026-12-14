@@ -39,6 +39,7 @@ import { specialDateApi } from '../../services/specialDateApi';
 import { specialDateTemplateApi } from '../../services/specialDateTemplateApi';
 import { useAuth } from '../../context/useAuth';
 import { formatError, getDetailedError } from '../../utils/errorHandler';
+import { toBranchDayjs } from '../../utils/branchTimeZone';
 import type { EmployeeDto, ShiftAssignmentDto, ShiftTemplateDto, SpecialDateTemplateDto } from '../../types';
 
 dayjs.locale('es');
@@ -63,14 +64,17 @@ const compareTemplatesByAreaAndName = (a: BoardTemplate, b: BoardTemplate) =>
   compareText(a.workAreaName, b.workAreaName)
     || compareText(a.workRoleName, b.workRoleName)
     || compareText(a.startTime, b.startTime)
-    || compareText(a.endTime, b.endTime);
+    || compareText(a.endTime, b.endTime)
+    || compareText(a.id, b.id);
+
+const timeKey = (time: string) => time.length === 5 ? `${time}:00` : time;
 
 const shiftTemplateMatchKey = (
   date: string,
   workAreaId: string,
   workRoleId: string,
   startTime: string,
-) => `${date}|${workAreaId}|${workRoleId}|${startTime.substring(0, 5)}`;
+) => `${date}|${workAreaId}|${workRoleId}|${timeKey(startTime)}`;
 
 const parseDurationToMinutes = (duration?: string) => {
   if (!duration) return 0;
@@ -96,6 +100,7 @@ interface SlotKey {
 const slotId = (s: SlotKey) => `${s.templateId}|${s.date}|${s.slotIndex}`;
 
 interface BoardSlot extends SlotKey {
+  roleSlot: number;
   employee: EmployeeDto | null;
   existingShiftId?: string;
 }
@@ -178,6 +183,7 @@ export const WeeklyScheduleBoard = ({
   // -------------------------------------------------------------------------
   const [templates, setTemplates] = useState<BoardTemplate[]>([]);
   const [slots, setSlots] = useState<Record<string, BoardSlot>>({});
+  const [unmatchedShifts, setUnmatchedShifts] = useState<ShiftAssignmentDto[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deletingWeek, setDeletingWeek] = useState(false);
@@ -209,17 +215,21 @@ export const WeeklyScheduleBoard = ({
     () => userRoles.includes('Administrador'),
     [userRoles],
   );
+  const todayKey = toBranchDayjs(Date.now())!.format('YYYY-MM-DD');
+  const isEditableDay = useCallback(
+    (date: string | Dayjs) => isAdministrator || dayjs(date).format('YYYY-MM-DD') >= todayKey,
+    [isAdministrator, todayKey],
+  );
+  const editableDays = useMemo(() => weekDays.filter(isEditableDay), [weekDays, isEditableDay]);
   const getPastDates = useCallback(
     (dates: Array<string | Dayjs>) => {
-      const today = dayjs().startOf('day');
       return Array.from(new Set(
         dates
-          .map(date => dayjs(date))
-          .filter(date => date.isBefore(today, 'day'))
-          .map(date => date.format('YYYY-MM-DD')),
+          .map(date => dayjs(date).format('YYYY-MM-DD'))
+          .filter(date => date < todayKey),
       )).sort();
     },
-    [],
+    [todayKey],
   );
   const requirePastDateConfirmation = useCallback(
     (dates: Array<string | Dayjs>, actionLabel: string, onConfirm: () => void) => {
@@ -261,7 +271,8 @@ export const WeeklyScheduleBoard = ({
     (tmplList: BoardTemplate[], existing: ShiftAssignmentDto[]) => {
       const nextSlots: Record<string, BoardSlot> = {};
       const existingByTemplate: Record<string, ShiftAssignmentDto[]> = {};
-      const consumedExistingByTemplate: Record<string, number> = {};
+      const slotCounts: Record<string, number> = {};
+      const consumed = new Set<string>();
 
       for (const shift of existing) {
         const key = shiftTemplateMatchKey(
@@ -298,19 +309,22 @@ export const WeeklyScheduleBoard = ({
 
             const matchKey = shiftTemplateMatchKey(dateStr, tmpl.workAreaId, tmpl.workRoleId, tmpl.startTime);
             const matchingShifts = existingByTemplate[matchKey] ?? [];
-            const consumedIndex = consumedExistingByTemplate[matchKey] ?? 0;
-            const existingShift = matchingShifts[consumedIndex];
-            consumedExistingByTemplate[matchKey] = consumedIndex + 1;
+            const roleSlot = slotCounts[matchKey] = (slotCounts[matchKey] ?? 0) + 1;
+            const fits = (s: ShiftAssignmentDto) => !consumed.has(s.id) && timeKey(s.endTime) === timeKey(tmpl.endTime);
+            const existingShift = matchingShifts.find(s => s.roleSlot === roleSlot && fits(s))
+              ?? matchingShifts.find(s => s.roleSlot == null && fits(s));
             const alreadyUsedEmployee = existingShift?.employeeId ?? null;
 
             const emp = alreadyUsedEmployee
               ? eligibleEmployees.find(e => e.id === alreadyUsedEmployee) ?? null
               : null;
+            if (existingShift && emp) consumed.add(existingShift.id);
 
             nextSlots[key] = {
               templateId: tmpl.id,
               date: dateStr,
               slotIndex: idx,
+              roleSlot,
               employee: emp,
               existingShiftId: existingShift?.id,
             };
@@ -318,7 +332,7 @@ export const WeeklyScheduleBoard = ({
         }
       }
 
-      return nextSlots;
+      return { nextSlots, unmatchedShifts: existing.filter(shift => !consumed.has(shift.id)) };
     },
     [weekDays, eligibleEmployees],
   );
@@ -349,7 +363,7 @@ export const WeeklyScheduleBoard = ({
 
       const weekDayStrings = new Set(weekDays.map(d => d.format('YYYY-MM-DD')));
       const relevantSpecialDates = (Array.isArray(specialDatesRes.data) ? specialDatesRes.data : [])
-        .filter(specialDate => weekDayStrings.has(dayjs(specialDate.date).format('YYYY-MM-DD')));
+        .filter(specialDate => weekDayStrings.has(dayjs.utc(specialDate.date).format('YYYY-MM-DD')));
       const specialTemplateResponses = await Promise.all(
         relevantSpecialDates.map(specialDate =>
           specialDateTemplateApi.getBySpecialDateId(specialDate.id),
@@ -357,14 +371,14 @@ export const WeeklyScheduleBoard = ({
       );
 
       const specialTemplates: BoardTemplate[] = relevantSpecialDates.flatMap((specialDate, index) => {
-        const effectiveDate = dayjs(specialDate.date).format('YYYY-MM-DD');
+        const effectiveDate = dayjs.utc(specialDate.date).format('YYYY-MM-DD');
         const dateTemplates: SpecialDateTemplateDto[] = Array.isArray(specialTemplateResponses[index].data)
           ? specialTemplateResponses[index].data
           : [];
         return dateTemplates.map(template => ({
           ...template,
           branchId,
-          dayOfWeek: dayjs(specialDate.date).day(),
+          dayOfWeek: dayjs(effectiveDate).day(),
           effectiveDate,
         }));
       });
@@ -379,7 +393,9 @@ export const WeeklyScheduleBoard = ({
 
       if (!isMounted.current) return;
       setTemplates(tmplList);
-      setSlots(buildSlots(tmplList, weekShifts));
+      const { nextSlots, unmatchedShifts } = buildSlots(tmplList, weekShifts);
+      setSlots(nextSlots);
+      setUnmatchedShifts(unmatchedShifts);
     } catch (err) {
       message.error(formatError(err));
     } finally {
@@ -413,10 +429,6 @@ export const WeeklyScheduleBoard = ({
   const handleDropOnSlot = (slot: BoardSlot) => {
     const employee = dragEmployeeRef.current ?? dragEmployee;
     if (!employee) return;
-    if (!isDateInSelectedMonth(slot.date)) {
-      message.warning('No se puede modificar días fuera del mes seleccionado.');
-      return;
-    }
     const key = slotId(slot);
     setSlots(prev => {
       const next = { ...prev };
@@ -435,10 +447,6 @@ export const WeeklyScheduleBoard = ({
   };
 
   const clearSlot = (key: string) => {
-    if (!isDateInSelectedMonth(slots[key]?.date)) {
-      message.warning('No se puede modificar días fuera del mes seleccionado.');
-      return;
-    }
     setSlots(prev => ({
       ...prev,
       [key]: { ...prev[key], employee: null },
@@ -470,9 +478,13 @@ export const WeeklyScheduleBoard = ({
     setConfirming(true);
 
     try {
+      if (unmatchedShifts.some(shift => isEditableDay(shift.date))) {
+        message.error('Hay turnos guardados que no caben en el tablero. Revísalos en Horarios antes de confirmar para no perderlos.');
+        return;
+      }
       // Recolectar todos los slots que tienen empleado asignado
       const toSave = Object.values(slots)
-        .filter(s => s.employee !== null && isDateInSelectedMonth(s.date))
+        .filter(s => s.employee !== null && isEditableDay(s.date))
         .sort((a, b) =>
           compareText(a.date, b.date)
             || compareText(a.templateId, b.templateId)
@@ -496,7 +508,7 @@ export const WeeklyScheduleBoard = ({
       }
 
       const weekEnd = weekStart.add(6, 'day');
-      const daysToReplace = weekDays.filter(day => day.isSame(selectedMonth, 'month'));
+      const daysToReplace = editableDays;
       if (daysToReplace.length === 0) return;
 
       const assignments = toSave.flatMap(slot => {
@@ -511,6 +523,7 @@ export const WeeklyScheduleBoard = ({
           lunchDuration: tmpl.lunchDuration,
           workAreaId: tmpl.workAreaId,
           workRoleId: tmpl.workRoleId,
+          roleSlot: slot.roleSlot,
           notes: tmpl.notes,
         }];
       });
@@ -535,7 +548,7 @@ export const WeeklyScheduleBoard = ({
         }
         return next;
       });
-      message.success(`Semana del ${weekStart.format('DD/MM')} al ${weekEnd.format('DD/MM')} confirmada correctamente.`);
+      message.success(`Turnos del ${daysToReplace[0].format('DD/MM')} al ${weekEnd.format('DD/MM')} confirmados.`);
 
       onConfirmed?.();
     } catch (err) {
@@ -546,10 +559,9 @@ export const WeeklyScheduleBoard = ({
     } finally {
       if (isMounted.current) setConfirming(false);
     }
-  }, [branchId, weekStart, weekDays, slots, templates, loadWeek, onConfirmed, isDateInSelectedMonth, selectedMonth]);
+  }, [branchId, weekStart, editableDays, slots, templates, loadWeek, onConfirmed, isEditableDay, unmatchedShifts]);
 
   const handleConfirmWeekClick = useCallback(() => {
-    const editableDays = weekDays.filter(day => day.isSame(selectedMonth, 'month'));
     const pastDates = getPastDates(editableDays);
 
     if (pastDates.length > 0) {
@@ -568,39 +580,19 @@ export const WeeklyScheduleBoard = ({
       cancelText: 'Cancelar',
       onOk: () => void handleConfirm(),
     });
-  }, [getPastDates, handleConfirm, modal, requirePastDateConfirmation, selectedMonth, weekDays]);
+  }, [getPastDates, handleConfirm, modal, requirePastDateConfirmation, editableDays]);
 
   // -------------------------------------------------------------------------
-  // Borrar turnos de la semana (solo días del mes seleccionado)
+  // Borrar los turnos en el rango editable de la semana
   // -------------------------------------------------------------------------
   const handleDeleteWeekShifts = useCallback(async () => {
     if (!branchId) return;
     setDeletingWeek(true);
     try {
-      const daysInMonth = weekDays.filter(d => d.isSame(selectedMonth, 'month'));
-      if (daysInMonth.length === 0) {
-        message.info('Ningún día de esta semana pertenece al mes seleccionado.');
-        return;
-      }
-      const dayStrings = new Set(daysInMonth.map(d => d.format('YYYY-MM-DD')));
-
-      const res = await scheduleShiftApi.getMonthly(
-        branchId,
-        selectedMonth.year(),
-        selectedMonth.month() + 1,
-      );
-      const allShifts: ShiftAssignmentDto[] = Array.isArray(res.data) ? res.data : [];
-      const toDelete = allShifts.filter(s =>
-        dayStrings.has(dayjs(s.date).format('YYYY-MM-DD')),
-      );
-
-      if (toDelete.length === 0) {
-        message.info('No hay turnos guardados para estos días.');
-        return;
-      }
-
-      await Promise.all(toDelete.map(s => scheduleShiftApi.delete(s.id)));
-      message.success(`${toDelete.length} turno(s) eliminado(s) correctamente.`);
+      if (!editableDays.length) return;
+      await scheduleShiftApi.replaceWeek(branchId, editableDays[0].format('YYYY-MM-DD'),
+        editableDays[editableDays.length - 1].format('YYYY-MM-DD'), []);
+      message.success('Turnos eliminados correctamente.');
       await loadWeek();
       onConfirmed?.();
     } catch (err) {
@@ -608,7 +600,7 @@ export const WeeklyScheduleBoard = ({
     } finally {
       if (isMounted.current) setDeletingWeek(false);
     }
-  }, [branchId, weekDays, selectedMonth, loadWeek, onConfirmed]);
+  }, [branchId, editableDays, loadWeek, onConfirmed]);
 
   const previewAssignments = useMemo<ShiftAssignmentDto[]>(() => {
     const result: ShiftAssignmentDto[] = [];
@@ -677,12 +669,10 @@ export const WeeklyScheduleBoard = ({
   }, [slots, templates]);
 
   const deleteWeekLabel = useMemo(() => {
-    const days = weekDays.filter(d => d.isSame(selectedMonth, 'month'));
+    const days = editableDays;
     if (days.length === 0) return '';
-    if (days.length === 7)
-      return `del ${days[0].format('DD/MM')} al ${days[6].format('DD/MM')}`;
-    return `del ${days[0].format('DD/MM')} al ${days[days.length - 1].format('DD/MM')} (${days.length} día${days.length > 1 ? 's' : ''} de ${selectedMonth.format('MMMM')})`;
-  }, [weekDays, selectedMonth]);
+    return `del ${days[0].format('DD/MM')} al ${days[days.length - 1].format('DD/MM')}`;
+  }, [editableDays]);
 
   const canGoPrev = useMemo(
     () => weekIntersectsSelectedMonth(weekStart.subtract(1, 'week')),
@@ -773,7 +763,7 @@ export const WeeklyScheduleBoard = ({
                 type="primary"
                 icon={<CheckOutlined />}
                 loading={confirming}
-                disabled={filledSlots === 0}
+                disabled={filledSlots === 0 || editableDays.length === 0 || loadingTemplates}
                 onClick={handleConfirmWeekClick}
               >
                 Confirmar semana
@@ -917,7 +907,7 @@ export const WeeklyScheduleBoard = ({
                   const dateStr = day.format('YYYY-MM-DD');
                   const dow = day.day();
                   const isToday = day.isSame(dayjs(), 'day');
-                  const isLockedDay = !day.isSame(selectedMonth, 'month');
+                  const isLockedDay = !isEditableDay(day);
                   const specialTemplates = templates.filter(t => t.effectiveDate === dateStr);
                   const dayTemplates = (specialTemplates.length > 0
                     ? specialTemplates
@@ -1056,6 +1046,7 @@ export const WeeklyScheduleBoard = ({
                                         opacity: isLockedDay ? 0.6 : 1,
                                       }}
                                     >
+                                      <span style={{ fontSize: 9, color: '#666', marginRight: 4, flexShrink: 0 }} title={`Casillero ${slot.roleSlot}`}>#{slot.roleSlot}</span>
                                       {hasEmployee ? (
                                         <>
                                           <Tooltip
@@ -1158,12 +1149,11 @@ export const WeeklyScheduleBoard = ({
               danger
               icon={<DeleteOutlined />}
               onClick={() => {
-                const editableDays = weekDays.filter(day => day.isSame(selectedMonth, 'month'));
                 requirePastDateConfirmation(editableDays, 'limpiar el tablero', () => {
                   setSlots(prev => {
                     const next = { ...prev };
                     for (const k of Object.keys(next)) {
-                      if (isDateInSelectedMonth(next[k].date)) {
+                      if (isEditableDay(next[k].date)) {
                         next[k] = { ...next[k], employee: null };
                       }
                     }
@@ -1179,13 +1169,12 @@ export const WeeklyScheduleBoard = ({
               title="Borrar turnos de la semana"
               description={`Se eliminarán permanentemente los turnos guardados ${deleteWeekLabel}. Esta acción no se puede deshacer.`}
               onConfirm={() => {
-                const editableDays = weekDays.filter(day => day.isSame(selectedMonth, 'month'));
                 requirePastDateConfirmation(editableDays, 'borrar turnos guardados', () => void handleDeleteWeekShifts());
               }}
               okText="Borrar"
               okButtonProps={{ danger: true }}
               cancelText="Cancelar"
-              disabled={deletingWeek || confirming}
+              disabled={deletingWeek || confirming || editableDays.length === 0}
             >
               <Button
                 danger
@@ -1234,7 +1223,7 @@ export const WeeklyScheduleBoard = ({
             const dateStr = day.format('YYYY-MM-DD');
             const dow = day.day();
             const isToday = day.isSame(dayjs(), 'day');
-            const isLocked = !day.isSame(selectedMonth, 'month');
+            const isLocked = !isEditableDay(day);
             const specialTemplates = templates.filter(t => t.effectiveDate === dateStr);
             const dayTemplates = (specialTemplates.length > 0
               ? specialTemplates
@@ -1304,7 +1293,7 @@ export const WeeklyScheduleBoard = ({
                             color: slot.employee ? '#111' : '#aaa',
                             fontStyle: slot.employee ? 'normal' : 'italic',
                           }}>
-                            {slot.employee
+                            #{slot.roleSlot}{' '}{slot.employee
                               ? `${slot.employee.firstName} ${slot.employee.lastName}`
                               : 'Sin asignar'}
                           </div>

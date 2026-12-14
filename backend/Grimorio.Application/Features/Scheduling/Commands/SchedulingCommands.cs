@@ -116,8 +116,13 @@ public class ReplaceWeeklyShiftAssignmentsCommand : IRequest<List<ShiftAssignmen
     public Guid BranchId { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
-    public List<CreateShiftAssignmentCommand> Assignments { get; set; } = new();
+    public List<WeeklyShiftAssignment> Assignments { get; set; } = new();
     public bool AllowPastDateModification { get; set; }
+}
+
+public class WeeklyShiftAssignment : CreateShiftAssignmentCommand
+{
+    public int? RoleSlot { get; set; }
 }
 
 public class UpdateShiftAssignmentCommand : IRequest<ShiftAssignmentDto>

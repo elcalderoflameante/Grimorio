@@ -1,11 +1,13 @@
 using System.Text.Json;
 using Grimorio.Application.Abstractions;
 using Grimorio.Application.DTOs;
+using Grimorio.Application.Features.Scheduling.Commands;
 using Grimorio.Domain.Entities.Auth;
 using Grimorio.Domain.Entities.Operations;
 using Grimorio.Domain.Entities.Organization;
 using Grimorio.Domain.Entities.Scheduling;
 using Grimorio.Infrastructure.Features.Operations;
+using Grimorio.Infrastructure.Features.Scheduling.Commands;
 using Grimorio.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 
@@ -87,6 +89,54 @@ assignment.EmployeeId = second.Id; await service.SaveAssignment(branchId, assign
 Check(await db.ResponsibilityActivities.CountAsync(x => x.BranchId == branchId) == 2 && pending.EmployeeId == employee.Id, "Rotation edits do not create a second owner or rewrite prior work");
 await service.Transfer(branchId, pending.Id, new(second.Id, "Reemplazo por ausencia"), default);
 Check(pending.EmployeeId == second.Id && await db.ResponsibilityTransfers.CountAsync(x => x.ActivityId == pending.Id) == 1, "Explicit transfer keeps one owner and audit history");
+
+var barRole = new WorkRole { BranchId = branchId, WorkAreaId = workArea.Id, Name = "Bar" };
+var third = new Employee { BranchId = branchId, PositionId = position.Id, FirstName = "Beatriz", LastName = "Checks", Email = $"{Guid.NewGuid()}@example.invalid", IdentificationNumber = Guid.NewGuid().ToString("N")[..10] };
+var thirdShift = new ShiftAssignment { BranchId = branchId, EmployeeId = third.Id, Date = shift.Date, StartTime = TimeSpan.FromHours(1), EndTime = shift.EndTime, WorkAreaId = workArea.Id, WorkRoleId = role.Id, RoleSlot = 2 };
+shift.WorkRoleId = barRole.Id; shift.RoleSlot = 1;
+secondShift.StartTime = thirdShift.StartTime; secondShift.RoleSlot = 1;
+db.AddRange(barRole, third, thirdShift); await db.SaveChangesAsync();
+
+var bar = await service.SaveNamed(branchId, "positions", new() { Name = "Bar", WorkRoleId = barRole.Id }, default);
+var allTables = await service.SaveNamed(branchId, "positions", new() { Name = "Todas las mesas", WorkRoleId = role.Id }, default);
+var tableOne = await service.SaveNamed(branchId, "positions", new() { Name = "Casillero uno", WorkRoleId = role.Id, RoleSlot = 1 }, default);
+var barTask = await service.SaveTask(branchId, new() { PositionId = bar.Id, AreaId = area.Id, Name = "Abrir bar", AnchorDate = localDate }, default);
+var sharedTask = await service.SaveTask(branchId, new() { PositionId = allTables.Id, AreaId = area.Id, Name = "Preparar mesas", AnchorDate = localDate }, default);
+var numberedTask = await service.SaveTask(branchId, new() { PositionId = tableOne.Id, AreaId = area.Id, Name = "Revisar apertura", AnchorDate = localDate }, default);
+await service.Generate(branchId, default); await service.Generate(branchId, default);
+var linked = await db.ResponsibilityActivities.Where(x => x.BranchId == branchId && x.AssignmentId == null).ToListAsync();
+Check(linked.Count == 4, "Linked tasks generate once per applicable confirmed shift without any rotations");
+Check(linked.Single(x => x.TaskId == barTask.Id).EmployeeId == employee.Id, "Tasks follow the assigned bar role");
+Check(linked.Where(x => x.TaskId == sharedTask.Id).Select(x => x.EmployeeId).ToHashSet().SetEquals([second.Id, third.Id]), "Shared tasks go to both workers even with the same start time");
+var numbered = linked.Single(x => x.TaskId == numberedTask.Id);
+Check(numbered.EmployeeId == second.Id && numbered.AvailableAtUtc == BranchTimeZone.ToUtc(shift.Date.Add(secondShift.StartTime), branch.TimeZoneId), "Numbered tasks use the saved slot and real start time");
+await service.Transfer(branchId, numbered.Id, new(third.Id, "Cobertura de turno", IncludeShiftPending: true), default);
+Check(linked.Where(x => x.ShiftAssignmentId == secondShift.Id).All(x => x.EmployeeId == third.Id), "Batch transfer moves pending tasks from the same shift");
+Check(activity.EmployeeId == employee.Id && activity.Status == ResponsibilityStatus.CompletedWithIssue, "Batch transfer preserves completed work");
+
+var monthChange = new DateTime(localDate.Year, localDate.Month, 1).AddMonths(2);
+var lastDay = monthChange.AddDays(-1);
+var special = new SpecialDate { BranchId = branchId, Date = DateTime.SpecifyKind(monthChange, DateTimeKind.Utc), Name = "Horario especial" };
+db.AddRange(new ShiftTemplate { BranchId = branchId, DayOfWeek = lastDay.DayOfWeek, WorkAreaId = workArea.Id, WorkRoleId = role.Id, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(16), RequiredCount = 2 },
+    special, new SpecialDateTemplate { BranchId = branchId, SpecialDateId = special.Id, WorkAreaId = workArea.Id, WorkRoleId = barRole.Id, StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(17) });
+db.AddRange(new EmployeeWorkRole { BranchId = branchId, EmployeeId = second.Id, WorkRoleId = role.Id },
+    new EmployeeWorkRole { BranchId = branchId, EmployeeId = third.Id, WorkRoleId = role.Id });
+await db.SaveChangesAsync();
+var replace = new ReplaceWeeklyShiftAssignmentsCommandHandler(db);
+var week = new ReplaceWeeklyShiftAssignmentsCommand { BranchId = branchId, StartDate = lastDay, EndDate = monthChange, Assignments = [
+    new() { EmployeeId = second.Id, Date = lastDay, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(16), WorkAreaId = workArea.Id, WorkRoleId = role.Id, RoleSlot = 2 },
+    new() { EmployeeId = third.Id, Date = lastDay, StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(16), WorkAreaId = workArea.Id, WorkRoleId = role.Id, RoleSlot = 1 },
+    new() { EmployeeId = second.Id, Date = monthChange, StartTime = TimeSpan.FromHours(9), EndTime = TimeSpan.FromHours(17), WorkAreaId = workArea.Id, WorkRoleId = barRole.Id, RoleSlot = 1 },
+] };
+await Rejected(() => replace.Handle(week, default), "A rotation to a different role requires that qualification");
+db.Add(new EmployeeWorkRole { BranchId = branchId, EmployeeId = second.Id, WorkRoleId = barRole.Id });
+await db.SaveChangesAsync();
+var saved = await replace.Handle(week, default);
+Check(saved.Select(x => x.RoleSlot).SequenceEqual([2, 1, 1]) && saved.Last().WorkRoleId == barRole.Id, "One confirmation saves both months and honors the special date");
+Check((await replace.Handle(week, default)).Select(x => x.Id).SequenceEqual(saved.Select(x => x.Id)), "Reconfirming preserves unchanged shift IDs");
+week.Assignments[1].RoleSlot = 2;
+await Rejected(() => replace.Handle(week, default), "Two employees cannot occupy the same slot");
+Check(await db.ShiftAssignments.CountAsync(x => x.BranchId == branchId && x.Date >= lastDay) == 3, "Invalid slot preserves prior shifts");
 Console.WriteLine($"{count} scheduling and isolated PostgreSQL checks passed.");
 
 sealed class CheckUser : ICurrentUserContext { public Guid UserId { get; set; } }

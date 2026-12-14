@@ -6,13 +6,17 @@ public class ResponsibilityCatalogDto
 {
     public List<ResponsibilityNamedDto> Areas { get; set; } = [];
     public List<ResponsibilityNamedDto> Positions { get; set; } = [];
+    public List<ResponsibilityWorkRoleDto> WorkRoles { get; set; } = [];
     public List<ResponsibilityEmployeeDto> Employees { get; set; } = [];
     public List<ResponsibilityTaskDto> Tasks { get; set; } = [];
     public List<ResponsibilityAssignmentDto> Assignments { get; set; } = [];
 }
 public record ResponsibilityEmployeeDto(Guid Id, string Name, bool HasUser);
+public record ResponsibilityWorkRoleDto(Guid Id, string Name, string AreaName);
 public class ResponsibilityNamedDto
 {
+    public Guid? WorkRoleId { get; set; }
+    public int? RoleSlot { get; set; }
     public Guid Id { get; set; }
     [Required, MaxLength(120)] public string Name { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
@@ -83,7 +87,7 @@ public class CompleteResponsibilityDto
     [MaxLength(2000)] public string? Notes { get; set; }
     public List<ResponsibilityAnswerDto> Answers { get; set; } = [];
 }
-public record TransferResponsibilityDto(Guid EmployeeId, [property: Required, MaxLength(500)] string Reason);
+public record TransferResponsibilityDto(Guid EmployeeId, [property: Required, MaxLength(500)] string Reason, bool IncludeShiftPending = false);
 public record ResponsibilityScheduleWarningDto(Guid PositionId, string PositionName, DateOnly WorkDate, TimeSpan ShiftStartTime, string Message);
 public class ResponsibilityDayDto
 {

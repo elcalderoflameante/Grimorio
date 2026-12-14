@@ -11,17 +11,26 @@ Abre **Operaciones → Responsabilidades**. Consulta con
    Estos puestos no cambian cargos de nómina ni permisos de acceso.
 2. Configura tareas, instrucciones, frecuencia, días habilitados y momento del
    turno. Revisa ventana de cumplimiento, repetición, checklist y evidencia.
-3. En las rotaciones asigna puesto y empleado con su vigencia y hora inicial.
-   Esa hora debe coincidir con el turno guardado en Horarios.
+3. En **Puestos operativos**, vincula el puesto con un **Rol de Horarios**.
+   Déjalo sin número para asignar las tareas a todos los turnos del rol o
+   selecciona un casillero numerado del tablero para asignarlas solo a ese cupo.
+   La numeración vuelve a empezar por cada rol y hora de inicio de la jornada.
+   Un puesto sin vínculo conserva su rotación manual y requiere que coincida la
+   hora de inicio del turno.
 4. Revisa la jornada generada, responsables y advertencias antes del servicio.
 
-Los días libres no generan actividades. Editar la configuración o una rotación
-no reemplaza las actividades ya generadas ni borra su historial.
+Los días libres no generan actividades. Una persona puede cubrir Meseras un día
+y Bar otro: recibe las tareas del rol y el casillero de cada turno guardado.
+La generación diaria usa el horario real del turno, incluso en fechas especiales.
+Para las tareas de un casillero numerado, guarda el turno desde el tablero semanal.
+Editar la configuración o una rotación no reemplaza las actividades ya generadas
+ni borra su historial.
 
 ## Cubrir ausencias y registrar cumplimiento
 
 Usa **Reemplazar responsable** en la jornada, selecciona la persona que cubrirá
-y registra el motivo. No cambies solo la plantilla esperando alterar el pasado.
+y registra el motivo. Puedes incluir las demás tareas pendientes de esa persona
+en el mismo turno; deja la opción desmarcada para un apoyo puntual.
 
 El personal abre sus actividades desde la app autorizada, completa el checklist,
 registra novedades y captura evidencia cuando se exige. Una respuesta marcada

@@ -548,6 +548,7 @@ export interface ScheduleConfigurationDto {
 }
 
 export interface ShiftAssignmentDto {
+  roleSlot?: number | null;
   id: string;
   employeeId: string;
   employeeName: string;
@@ -569,6 +570,7 @@ export interface ShiftAssignmentDto {
 }
 
 export interface CreateShiftAssignmentDto {
+  roleSlot?: number;
   employeeId: string;
   date: string;
   startTime: string;

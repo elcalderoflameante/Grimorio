@@ -16,6 +16,8 @@ public class ResponsibilityArea : BaseEntity
 /// <summary>Operational position (Mesera 1), distinct from access roles and payroll positions.</summary>
 public class ResponsibilityPosition : BaseEntity
 {
+    public Guid? WorkRoleId { get; set; }
+    public int? RoleSlot { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
 }
@@ -58,7 +60,7 @@ public class ResponsibilityActivity : BaseEntity
 {
     public Guid TaskId { get; set; }
     public ResponsibilityTask? Task { get; set; }
-    public Guid AssignmentId { get; set; }
+    public Guid? AssignmentId { get; set; }
     public ResponsibilityAssignment? Assignment { get; set; }
     public Guid ShiftAssignmentId { get; set; }
     public Guid EmployeeId { get; set; }

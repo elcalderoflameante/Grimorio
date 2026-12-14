@@ -1,6 +1,6 @@
 import api from './api';
 
-export interface ResponsibilityNamed { id: string; name: string; isActive: boolean }
+export interface ResponsibilityNamed { id: string; name: string; isActive: boolean; workRoleId?: string | null; roleSlot?: number | null }
 export interface ResponsibilityCheck { key: string; label: string; options: string[]; attentionOptions: string[] }
 export interface ResponsibilityTask {
   id: string; areaId: string; positionId: string; name: string; instructions: string;
@@ -23,6 +23,7 @@ export interface ResponsibilityActivity {
 }
 export interface ResponsibilityCatalog {
   areas: ResponsibilityNamed[]; positions: ResponsibilityNamed[]; employees: ResponsibilityEmployee[];
+  workRoles: { id: string; name: string; areaName: string }[];
   tasks: ResponsibilityTask[]; assignments: ResponsibilityAssignment[];
 }
 export interface ResponsibilityDay {
@@ -39,6 +40,7 @@ export const responsibilityApi = {
     ? api.put(`${base}/tasks/${value.id}`, value) : api.post(`${base}/tasks`, value),
   saveAssignment: (value: Partial<ResponsibilityAssignment>) => value.id
     ? api.put(`${base}/assignments/${value.id}`, value) : api.post(`${base}/assignments`, value),
-  transfer: (id: string, employeeId: string, reason: string) => api.post(`${base}/activities/${id}/transfer`, { employeeId, reason }),
+  transfer: (id: string, employeeId: string, reason: string, includeShiftPending = false) =>
+    api.post(`${base}/activities/${id}/transfer`, { employeeId, reason, includeShiftPending }),
   evidence: (id: string) => api.get<Blob>(`${base}/evidence/${id}`, { responseType: 'blob' }),
 };

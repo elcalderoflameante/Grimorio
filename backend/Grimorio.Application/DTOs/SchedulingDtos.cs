@@ -74,6 +74,7 @@ public class ShiftTemplateImpactDto
 
 public class ShiftAssignmentDto
 {
+    public int? RoleSlot { get; set; }
     public Guid Id { get; set; }
     public Guid EmployeeId { get; set; }
     public string EmployeeName { get; set; } = string.Empty;
