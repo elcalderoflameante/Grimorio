@@ -47,9 +47,14 @@ try {
       const request = route.request(), url = new URL(request.url());
       if (request.method() !== 'GET') {
         writes.push({ path: url.pathname, body: request.postDataJSON() });
+        if (url.pathname.endsWith('/pending-refresh')) return route.fulfill({ json: { retired: 1 } });
         return route.fulfill({ json: { saved: true } });
       }
       if (url.pathname.endsWith('/catalog')) return route.fulfill({ json: catalog });
+      if (url.pathname.endsWith('/pending-refresh')) return route.fulfill({ json: [{
+        retireId: 'old-copy', keepId: 'activity-0', taskName: 'Revisar jabón de manos',
+        previousOwner: 'Belén Ramírez', currentOwner: 'Ana María Chicaiza Vargas', scheduledAtUtc: activities[0].availableAtUtc,
+      }] });
       if (url.pathname.endsWith('/day')) return route.fulfill({ json: { workDate: url.searchParams.get('date'), activities,
         warnings: [{ positionName: 'Mesera 2', message: 'No hay un turno confirmado.' }] } });
       return route.fulfill({ json: {} });
@@ -96,7 +101,11 @@ try {
     const editor = page.getByRole('dialog', { name: 'Editar tarea' });
     await editor.getByLabel('Nombre del control').waitFor();
     assert.equal(await editor.getByLabel('Nombre del control').inputValue(), 'Jabón de manos');
-    await editor.getByRole('button', { name: 'Guardar', exact: true }).waitFor();
+    const saveTask = editor.getByRole('button', { name: 'Guardar', exact: true });
+    await saveTask.waitFor().catch(async error => {
+      console.error(await editor.innerText(), errors);
+      throw error;
+    });
     await editor.scrollIntoViewIfNeeded();
     const bounds = await editor.evaluate(element => {
       const box = element.getBoundingClientRect();
@@ -106,13 +115,22 @@ try {
     await editor.screenshot({ path: resolve(output, `dialog-${width}.png`) });
     assert.ok(bounds.left >= -1 && bounds.right <= width + 1 && bounds.scroll <= bounds.client + 1, JSON.stringify(bounds));
     await capture('editar-tarea');
-    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await saveTask.click();
     await editor.waitFor({ state: 'hidden' });
     assert.equal(writes.length, 1);
     assert.ok(writes[0].path.endsWith('/tasks/t1'));
     assert.equal(writes[0].body.areaId, 'a2');
     assert.equal(writes[0].body.positionId, 'p1');
     assert.deepEqual(writes[0].body.checklist[0].attentionOptions, ['Reponer']);
+    await openView('Jornadas y evidencias');
+    await page.getByRole('button', { name: 'Actualizar tareas pendientes' }).click();
+    const preview = page.getByRole('dialog', { name: 'Revisar tareas pendientes' });
+    await preview.getByText(/Retirar: Belén Ramírez/).waitFor();
+    await preview.getByText(/Conservar: Ana María Chicaiza Vargas/).waitFor();
+    assert.equal(writes.length, 1);
+    await preview.getByRole('button', { name: 'Retirar pendientes' }).click();
+    await preview.waitFor({ state: 'hidden' });
+    assert.deepEqual(writes[1]?.body, { date: '2026-12-14', changes: [{ retireId: 'old-copy', keepId: 'activity-0' }] });
     assert.deepEqual(errors, []);
     await page.close();
   }

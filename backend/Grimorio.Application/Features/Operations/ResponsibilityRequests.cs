@@ -16,3 +16,5 @@ public record CompleteResponsibilityCommand(Guid BranchId, Guid ActivityId, Comp
 public record GetMyResponsibilityActivityQuery(Guid BranchId, Guid ActivityId) : IRequest<ResponsibilityActivityDto>;
 public record CancelResponsibilityCaptureCommand(Guid BranchId, Guid CaptureId) : IRequest;
 public record TransferResponsibilityCommand(Guid BranchId, Guid ActivityId, TransferResponsibilityDto Value) : IRequest;
+public record PreviewResponsibilityPendingQuery(Guid BranchId, DateOnly Date) : IRequest<List<ResponsibilityPendingChangeDto>>;
+public record RefreshResponsibilityPendingCommand(Guid BranchId, RefreshResponsibilityPendingDto Value) : IRequest<int>;

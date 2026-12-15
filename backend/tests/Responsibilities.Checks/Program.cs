@@ -140,6 +140,33 @@ var slotTwoTask = await service.SaveTask(branchId, new() { PositionId = tableTwo
 var sheet = await service.Day(branchId, localDate, false, default);
 Check(sheet.Activities.Single(x => x.TaskName == slotTwoTask.Name).EmployeeId == third.Id &&
     sheet.Warnings.All(w => w.PositionId != tableTwo.Id), "An unnumbered saved shift fills the same available slot in responsibilities and warnings");
+var validCopy = await db.ResponsibilityActivities.SingleAsync(x => x.TaskId == slotTwoTask.Id);
+var obsolete = new ResponsibilityActivity {
+    BranchId = branchId, TaskId = slotTwoTask.Id, ShiftAssignmentId = secondShift.Id,
+    EmployeeId = second.Id, EmployeeName = second.FirstName, TaskName = validCopy.TaskName,
+    WorkDate = localDate, AvailableAtUtc = validCopy.AvailableAtUtc, DueAtUtc = validCopy.DueAtUtc,
+    ShiftEndsAtUtc = validCopy.ShiftEndsAtUtc,
+};
+db.Add(obsolete);
+await db.SaveChangesAsync();
+var preview = (await service.PreviewPending(branchId, localDate, default)).Single();
+Check(preview.RetireId == obsolete.Id && preview.KeepId == validCopy.Id, "Preview identifies only the obsolete copy");
+var refresh = new RefreshResponsibilityPendingDto(localDate, [new(preview.RetireId, preview.KeepId)]);
+await Rejected(() => service.RefreshPending(branchId, refresh with { Date = localDate.AddDays(-1) }, default), "Previous days cannot be refreshed");
+var proof = new ResponsibilityEvidence {
+    BranchId = branchId, ActivityId = obsolete.Id, EmployeeId = obsolete.EmployeeId,
+    Phase = "After", ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10),
+};
+db.Add(proof);
+await db.SaveChangesAsync();
+await Rejected(() => service.RefreshPending(branchId, refresh, default), "A capture issued after preview prevents retirement");
+proof.IsCancelled = true;
+await db.SaveChangesAsync();
+Check(await service.RefreshPending(branchId, refresh, default) == 1, "Only the confirmed duplicate is retired");
+await service.Generate(branchId, default);
+Check(await db.ResponsibilityActivities.CountAsync(x => x.TaskId == slotTwoTask.Id) == 1 &&
+    await db.ResponsibilityActivities.IgnoreQueryFilters().AnyAsync(x => x.Id == obsolete.Id && x.IsDeleted && x.DeletedBy == actor.UserId),
+    "Retirement preserves audit history and leaves the valid activity");
 
 var monthChange = new DateTime(localDate.Year, localDate.Month, 1).AddMonths(2);
 var lastDay = monthChange.AddDays(-1);

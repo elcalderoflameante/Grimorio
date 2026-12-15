@@ -36,6 +36,12 @@ Usa **Reemplazar responsable** en la jornada, selecciona la persona que cubrirá
 y registra el motivo. Puedes incluir las demás tareas pendientes de esa persona
 en el mismo turno; deja la opción desmarcada para un apoyo puntual.
 
+En la jornada de hoy, **Actualizar tareas pendientes** permite revisar y
+retirar duplicados de una asignación anterior cuando ya existe una copia válida.
+La vista previa identifica a quién se le retira la tarea y quién la conserva.
+No modifica otras fechas ni actividades completadas, con evidencia o con
+reemplazos manuales.
+
 El personal abre sus actividades desde la app autorizada, completa el checklist,
 registra novedades y captura evidencia cuando se exige. Una respuesta marcada
 para atención debe revisarse como novedad, no como cumplimiento sin observaciones.

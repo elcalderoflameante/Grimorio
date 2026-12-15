@@ -12,7 +12,8 @@ public class ResponsibilityHandlers(ResponsibilityService service) :
     IRequestHandler<GetResponsibilityDayQuery, ResponsibilityDayDto>, IRequestHandler<GenerateResponsibilitiesCommand>,
     IRequestHandler<CreateResponsibilityCaptureCommand, ResponsibilityCaptureDto>, IRequestHandler<StoreResponsibilityEvidenceCommand>,
     IRequestHandler<GetResponsibilityEvidenceQuery, string?>, IRequestHandler<CompleteResponsibilityCommand, ResponsibilityActivityDto>, IRequestHandler<TransferResponsibilityCommand>,
-    IRequestHandler<GetMyResponsibilityActivityQuery, ResponsibilityActivityDto>, IRequestHandler<CancelResponsibilityCaptureCommand>
+    IRequestHandler<GetMyResponsibilityActivityQuery, ResponsibilityActivityDto>, IRequestHandler<CancelResponsibilityCaptureCommand>,
+    IRequestHandler<PreviewResponsibilityPendingQuery, List<ResponsibilityPendingChangeDto>>, IRequestHandler<RefreshResponsibilityPendingCommand, int>
 {
     public Task<ResponsibilityCatalogDto> Handle(GetResponsibilityCatalogQuery r, CancellationToken ct) => service.Catalog(r.BranchId, ct);
     public Task<ResponsibilityNamedDto> Handle(SaveResponsibilityNamedCommand r, CancellationToken ct) => service.SaveNamed(r.BranchId, r.Kind, r.Value, ct);
@@ -27,4 +28,6 @@ public class ResponsibilityHandlers(ResponsibilityService service) :
     public Task Handle(TransferResponsibilityCommand r, CancellationToken ct) => service.Transfer(r.BranchId, r.ActivityId, r.Value, ct);
     public Task<ResponsibilityActivityDto> Handle(GetMyResponsibilityActivityQuery r, CancellationToken ct) => service.MyActivity(r.BranchId, r.ActivityId, ct);
     public Task Handle(CancelResponsibilityCaptureCommand r, CancellationToken ct) => service.CancelCapture(r.BranchId, r.CaptureId, ct);
+    public Task<List<ResponsibilityPendingChangeDto>> Handle(PreviewResponsibilityPendingQuery r, CancellationToken ct) => service.PreviewPending(r.BranchId, r.Date, ct);
+    public Task<int> Handle(RefreshResponsibilityPendingCommand r, CancellationToken ct) => service.RefreshPending(r.BranchId, r.Value, ct);
 }

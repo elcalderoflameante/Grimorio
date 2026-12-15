@@ -32,9 +32,15 @@ export interface ResponsibilityDay {
   warnings: { positionId: string; positionName: string; workDate: string; shiftStartTime: string; message: string }[];
 }
 const base = '/operations/responsibilities';
+export interface ResponsibilityPendingChange {
+  retireId: string; keepId: string; taskName: string; previousOwner: string; currentOwner: string; scheduledAtUtc: string;
+}
 export const responsibilityApi = {
   catalog: () => api.get<ResponsibilityCatalog>(`${base}/catalog`),
   day: (date: string) => api.get<ResponsibilityDay>(`${base}/day`, { params: { date } }),
+  previewPending: (date: string) => api.get<ResponsibilityPendingChange[]>(`${base}/day/pending-refresh`, { params: { date } }),
+  refreshPending: (date: string, changes: Pick<ResponsibilityPendingChange, 'retireId' | 'keepId'>[]) =>
+    api.post<{ retired: number }>(`${base}/day/pending-refresh`, { date, changes }),
   saveNamed: (kind: 'areas' | 'positions', value: Partial<ResponsibilityNamed>) => value.id
     ? api.put(`${base}/${kind}/${value.id}`, value) : api.post(`${base}/${kind}`, value),
   saveTask: (value: Partial<ResponsibilityTask>) => value.id

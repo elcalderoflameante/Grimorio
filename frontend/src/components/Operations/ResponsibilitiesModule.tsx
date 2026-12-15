@@ -4,6 +4,7 @@ import { CameraOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { responsibilityApi } from '../../services/responsibilityApi';
+import type { ResponsibilityPendingChange } from '../../services/responsibilityApi';
 import type { ResponsibilityActivity, ResponsibilityAssignment, ResponsibilityCatalog, ResponsibilityDay, ResponsibilityNamed, ResponsibilityTask } from '../../services/responsibilityApi';
 import { useAuth } from '../../context/useAuth';
 import { PERMISSIONS } from '../../constants/permissions';
@@ -60,6 +61,8 @@ export default function ResponsibilitiesModule() {
   const [loadError, setLoadError] = useState<string>();
   const loadVersion = useRef(0);
   const [saving, setSaving] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [pendingReview, setPendingReview] = useState<{ date: string; changes: ResponsibilityPendingChange[] }>();
   const [editor, setEditor] = useState<{ kind: Kind; value?: Editable }>();
   const [detail, setDetail] = useState<ResponsibilityActivity>();
   const [transfer, setTransfer] = useState<ResponsibilityActivity>();
@@ -156,6 +159,27 @@ export default function ResponsibilitiesModule() {
       ]} />
   </>;
   const currentDay = day?.workDate === date ? day : undefined;
+  const isToday = date === toBranchDayjs(Date.now())!.format('YYYY-MM-DD');
+  const previewPending = async () => {
+    setReviewing(true);
+    try {
+      const { data } = await responsibilityApi.previewPending(date);
+      setPendingReview({ date, changes: data });
+    } catch (error) { message.error(formatError(error)); }
+    finally { setReviewing(false); }
+  };
+  const refreshPending = async () => {
+    if (!pendingReview || saving) return;
+    setSaving(true);
+    try {
+      const { data } = await responsibilityApi.refreshPending(pendingReview.date,
+        pendingReview.changes.map(({ retireId, keepId }) => ({ retireId, keepId })));
+      setPendingReview(undefined);
+      message.success(data.retired === 1 ? 'Se retiró 1 pendiente obsoleta.' : `Se retiraron ${data.retired} pendientes obsoletas.`);
+      await load();
+    } catch (error) { message.error(formatError(error)); setPendingReview(undefined); }
+    finally { setSaving(false); }
+  };
   const activities = currentDay?.activities ?? [];
   const activityRows = activities.filter(row => (!areaFilter || row.areaName === areaFilter) &&
     (!statusFilter || row.status === statusFilter) &&
@@ -191,6 +215,11 @@ export default function ResponsibilitiesModule() {
             setStatusFilter(undefined); setAreaFilter(undefined); setQueries(previous => ({ ...previous, day: '' }));
           }}>Limpiar filtros</Button>}
         </div>
+        {canManage && isToday && <div className="personal-toolbar">
+          <Button icon={<ReloadOutlined />} disabled={!currentDay || loading} loading={reviewing} onClick={() => void previewPending()}>
+            Actualizar tareas pendientes
+          </Button>
+        </div>}
         {!!currentDay?.warnings.length && <Collapse className="responsibilities-warnings" size="small" items={[{
           key: 'warnings', label: <Space wrap><Tag color="warning">{currentDay.warnings.length}</Tag>Avisos de la jornada</Space>,
           children: <div className="responsibilities-warning-list">{currentDay.warnings.map((warning, i) =>
@@ -248,6 +277,16 @@ export default function ResponsibilitiesModule() {
           ]} />
       </> },
     ]} />
+    <Modal className="personal-modal responsibilities-modal" title="Revisar tareas pendientes"
+      open={!!pendingReview} onCancel={() => { if (!saving) setPendingReview(undefined); }}
+      onOk={() => void refreshPending()} confirmLoading={saving} okText="Retirar pendientes" cancelText="Cerrar"
+      footer={pendingReview?.changes.length ? undefined : null}>
+      {pendingReview?.changes.length ? <div className="responsibilities-warning-list">
+        {pendingReview.changes.map(change => <Alert key={change.retireId} type="info"
+          title={`${change.taskName} · ${formatBranchDateTime(change.scheduledAtUtc)}`}
+          description={<div>Retirar: {change.previousOwner}<br />Conservar: {change.currentOwner}</div>} />)}
+      </div> : emptyText(false, 'No hay pendientes duplicadas que se puedan retirar')}
+    </Modal>
     <Modal className="personal-modal responsibilities-modal" title={editor && editorNames[editor.kind][editor.value ? 1 : 0]}
       open={!!editor} onCancel={() => { if (!saving) setEditor(undefined); }} onOk={() => form.submit()}
       okText="Guardar" cancelText="Cancelar" confirmLoading={saving} width={680} forceRender>

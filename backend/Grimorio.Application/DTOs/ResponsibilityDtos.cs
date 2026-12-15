@@ -98,3 +98,7 @@ public class ResponsibilityDayDto
     public List<ResponsibilityActivityDto> Activities { get; set; } = [];
     public List<ResponsibilityScheduleWarningDto> Warnings { get; set; } = [];
 }
+
+public record ResponsibilityPendingChangeDto(Guid RetireId, Guid KeepId, string TaskName, string PreviousOwner, string CurrentOwner, DateTime ScheduledAtUtc);
+public record ResponsibilityPendingSelection(Guid RetireId, Guid KeepId);
+public record RefreshResponsibilityPendingDto(DateOnly Date, List<ResponsibilityPendingSelection> Changes);

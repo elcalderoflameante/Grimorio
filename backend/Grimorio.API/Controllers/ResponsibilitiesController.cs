@@ -46,6 +46,12 @@ public class ResponsibilitiesController(IMediator mediator, IWebHostEnvironment 
 
     [HttpGet("day"), Authorize(Policy = AppConstants.Permissions.OperationsResponsibilitiesView)]
     public Task<IActionResult> Day([FromQuery] DateOnly? date, CancellationToken ct) => Run(async () => await mediator.Send(new GetResponsibilityDayQuery(Branch, date, false), ct));
+    [HttpGet("day/pending-refresh"), Authorize(Policy = AppConstants.Permissions.OperationsResponsibilitiesManage)]
+    public Task<IActionResult> PreviewPending([FromQuery] DateOnly date, CancellationToken ct) =>
+        Run(async () => await mediator.Send(new PreviewResponsibilityPendingQuery(Branch, date), ct));
+    [HttpPost("day/pending-refresh"), Authorize(Policy = AppConstants.Permissions.OperationsResponsibilitiesManage)]
+    public Task<IActionResult> RefreshPending(RefreshResponsibilityPendingDto dto, CancellationToken ct) =>
+        Run(async () => new { retired = await mediator.Send(new RefreshResponsibilityPendingCommand(Branch, dto), ct) });
     [HttpGet("my-day"), Authorize(Policy = AppConstants.Permissions.OperationsResponsibilitiesExecute)]
     public Task<IActionResult> MyDay(CancellationToken ct) => Run(async () => await mediator.Send(new GetResponsibilityDayQuery(Branch, null, true), ct));
     [HttpPost("activities/{id:guid}/complete"), Authorize(Policy = AppConstants.Permissions.OperationsResponsibilitiesExecute)]

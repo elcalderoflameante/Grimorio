@@ -123,10 +123,12 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         var dateStart = yesterday.ToDateTime(TimeOnly.MinValue); var dateEnd = tomorrow.AddDays(1).ToDateTime(TimeOnly.MinValue);
         var shifts = await db.ShiftAssignments.Include(x => x.Employee).Where(x => x.BranchId == branch && !x.IsDeleted && x.Date >= dateStart && x.Date < dateEnd && x.Employee!.IsActive).ToListAsync(ct);
         var slots = await ResolveRoleSlots(branch, shifts, ct);
-        var existing = await db.ResponsibilityActivities.Where(x => x.BranchId == branch && x.WorkDate >= yesterday && x.WorkDate <= tomorrow)
+        // Retired activities still reserve their original shift/sequence key.
+        var history = await db.ResponsibilityActivities.IgnoreQueryFilters().Where(x => x.BranchId == branch && x.WorkDate >= yesterday && x.WorkDate <= tomorrow)
             .Join(db.ShiftAssignments.IgnoreQueryFilters().Where(s => s.BranchId == branch), a => a.ShiftAssignmentId, s => s.Id,
-                (a, s) => new { a.TaskId, a.ShiftAssignmentId, s.EmployeeId, s.WorkRoleId, s.RoleSlot, s.StartTime, a.Sequence, a.WorkDate, a.AvailableAtUtc }).ToListAsync(ct);
-        var keys = existing.Select(x => (x.TaskId, x.ShiftAssignmentId, x.Sequence)).ToHashSet();
+                (a, s) => new { a.TaskId, a.ShiftAssignmentId, s.EmployeeId, s.WorkRoleId, s.RoleSlot, s.StartTime, a.Sequence, a.WorkDate, a.AvailableAtUtc, a.IsDeleted }).ToListAsync(ct);
+        var keys = history.Select(x => (x.TaskId, x.ShiftAssignmentId, x.Sequence)).ToHashSet();
+        var existing = history.Where(x => !x.IsDeleted).ToList();
         var times = existing.Select(x => (x.TaskId, x.WorkDate, x.AvailableAtUtc)).ToHashSet();
         var employeeTimes = existing.Select(x => (x.TaskId, x.EmployeeId, x.WorkDate, x.AvailableAtUtc)).ToHashSet();
         var scheduledTimes = existing.Where(x => x.RoleSlot.HasValue)
@@ -176,6 +178,78 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
 
     private static bool MatchesShift(ResponsibilityPosition position, ShiftAssignment shift, Dictionary<Guid, int?> slots) =>
         position.WorkRoleId == shift.WorkRoleId && (!position.RoleSlot.HasValue || position.RoleSlot == slots.GetValueOrDefault(shift.Id));
+
+    public async Task<List<ResponsibilityPendingChangeDto>> PreviewPending(Guid branch, DateOnly date, CancellationToken ct) =>
+        (await PendingChanges(branch, date, ct)).Select(x => x.Preview).ToList();
+
+    public async Task<int> RefreshPending(Guid branch, RefreshResponsibilityPendingDto request, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await Lock(branch, ct);
+        var candidates = await PendingChanges(branch, request.Date, ct);
+        var expected = request.Changes.ToHashSet();
+        var selected = candidates.Where(x => expected.Contains(new(x.Preview.RetireId, x.Preview.KeepId))).ToList();
+        if (selected.Count != expected.Count)
+            throw new InvalidOperationException("La jornada cambio desde la vista previa. Revisa los pendientes nuevamente.");
+
+        foreach (var item in selected)
+        {
+            item.Activity.Notes = $"Retirada por asignacion anterior. Se conserva la actividad {item.Preview.KeepId}.";
+            item.Activity.IsDeleted = true;
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return selected.Count;
+    }
+
+    private async Task<List<(ResponsibilityActivity Activity, ResponsibilityPendingChangeDto Preview)>> PendingChanges(
+        Guid branch, DateOnly date, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var zone = await db.Branches.Where(x => x.Id == branch).Select(x => x.TimeZoneId).SingleAsync(ct);
+        if (date != BranchTimeZone.DateFromUtc(now, zone))
+            throw new InvalidOperationException("Solo se pueden actualizar pendientes de la jornada de hoy.");
+
+        var target = date.ToDateTime(TimeOnly.MinValue);
+        var shifts = await db.ShiftAssignments.Include(x => x.Employee)
+            .Where(x => x.BranchId == branch && x.Date == target && !x.IsDeleted && x.Employee!.IsActive).ToListAsync(ct);
+        var slots = await ResolveRoleSlots(branch, shifts, ct);
+        var activeShifts = shifts.ToDictionary(x => x.Id);
+        var tasks = await db.ResponsibilityTasks.Include(x => x.Position)
+            .Where(x => x.BranchId == branch && x.IsActive && x.Area!.IsActive && x.Position!.IsActive &&
+                x.Position.WorkRoleId.HasValue && x.Position.RoleSlot.HasValue).ToListAsync(ct);
+        var positions = tasks.Where(x => ResponsibilitySchedule.IsDue(x, date)).ToDictionary(x => x.Id, x => x.Position!);
+        var taskIds = positions.Keys.ToArray();
+        var activities = await db.ResponsibilityActivities.Include(x => x.Evidence)
+            .Where(x => x.BranchId == branch && x.WorkDate == date && taskIds.Contains(x.TaskId)).ToListAsync(ct);
+        var sourceIds = activities.Select(x => x.ShiftAssignmentId).Distinct().ToArray();
+        var sourceGroups = await db.ShiftAssignments.IgnoreQueryFilters()
+            .Where(x => x.BranchId == branch && sourceIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => (x.WorkAreaId, x.WorkRoleId, x.StartTime), ct);
+        var activityIds = activities.Select(x => x.Id).ToArray();
+        var transferred = (await db.ResponsibilityTransfers.Where(x => x.BranchId == branch && activityIds.Contains(x.ActivityId))
+            .Select(x => x.ActivityId).ToListAsync(ct)).ToHashSet();
+
+        bool IsCurrent(ResponsibilityActivity activity) =>
+            activeShifts.TryGetValue(activity.ShiftAssignmentId, out var shift) &&
+            MatchesShift(positions[activity.TaskId], shift, slots) &&
+            (activity.EmployeeId == shift.EmployeeId || transferred.Contains(activity.Id));
+
+        var current = activities.Where(IsCurrent)
+            .ToLookup(x => (x.TaskId, x.Sequence, x.AvailableAtUtc, sourceGroups[x.ShiftAssignmentId]));
+        var result = new List<(ResponsibilityActivity, ResponsibilityPendingChangeDto)>();
+        foreach (var activity in activities.Where(x => x.Status == ResponsibilityStatus.Pending &&
+            string.IsNullOrWhiteSpace(x.Notes) && !transferred.Contains(x.Id) && !IsCurrent(x) &&
+            !x.Evidence.Any(e => e.ReceivedAtUtc.HasValue || (!e.IsCancelled && e.ExpiresAtUtc.AddHours(48) >= now))))
+        {
+            if (!sourceGroups.TryGetValue(activity.ShiftAssignmentId, out var group)) continue;
+            var copies = current[(activity.TaskId, activity.Sequence, activity.AvailableAtUtc, group)].Take(2).ToList();
+            if (copies.Count != 1) continue;
+            var keep = copies[0];
+            result.Add((activity, new(activity.Id, keep.Id, activity.TaskName, activity.EmployeeName, keep.EmployeeName, activity.AvailableAtUtc)));
+        }
+        return result;
+    }
 
     private record SlotTemplate(Guid WorkAreaId, Guid WorkRoleId, TimeSpan StartTime, TimeSpan EndTime, int RequiredCount);
 
