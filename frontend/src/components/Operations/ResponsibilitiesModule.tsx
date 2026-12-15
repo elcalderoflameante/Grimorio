@@ -302,6 +302,9 @@ export default function ResponsibilitiesModule() {
       {detail && <><Tag color={states[detail.status]?.[0]}>{states[detail.status]?.[1] ?? detail.status}</Tag><Descriptions size="small" column={1} items={[
         { key: 'owner', label: 'Responsable', children: `${detail.employeeName} · ${detail.positionName}` }, { key: 'area', label: 'Área', children: detail.areaName },
         { key: 'schedule', label: 'Horario', children: `${formatBranchDateTime(detail.availableAtUtc)} – ${formatBranchDateTime(detail.dueAtUtc)}` },
+        ...(detail.registrationOpensAtUtc && detail.registrationClosesAtUtc ? [{
+          key: 'registration', label: 'Ventana de registro', children: `${formatBranchDateTime(detail.registrationOpensAtUtc)} – ${formatBranchDateTime(detail.registrationClosesAtUtc)}`,
+        }] : []),
         { key: 'instructions', label: 'Instrucciones', children: detail.instructions || 'Sin instrucciones' }, { key: 'completed', label: 'Registrada', children: detail.completedAtUtc ? formatBranchDateTime(detail.completedAtUtc) : 'Pendiente' },
         ...detail.checklist.map(check => ({ key: check.key, label: check.label, children: detail.answers.find(a => a.key === check.key)?.value ?? 'Sin registrar' })),
         { key: 'notes', label: 'Novedades', children: detail.notes ?? 'Sin observaciones' },

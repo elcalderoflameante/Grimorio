@@ -18,6 +18,7 @@ export interface ResponsibilityActivity {
   id: string; employeeId: string; employeeName: string; positionName: string; areaName: string;
   taskName: string; instructions: string; stage: string; photoMode: string; status: string;
   workDate: string; availableAtUtc: string; dueAtUtc: string; completedAtUtc?: string;
+  registrationOpensAtUtc?: string; registrationClosesAtUtc?: string;
   notes?: string; checklist: ResponsibilityCheck[]; answers: { key: string; value: string }[];
   evidence: ResponsibilityEvidence[];
 }

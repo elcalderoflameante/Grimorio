@@ -1,7 +1,9 @@
 using System.Text.Json;
+using System.Globalization;
 using Grimorio.Application.Abstractions;
 using Grimorio.Application.DTOs;
 using Grimorio.Domain.Entities.Operations;
+using Grimorio.Domain.Entities.Scheduling;
 using Grimorio.Infrastructure.Persistence;
 using Grimorio.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +13,7 @@ namespace Grimorio.Infrastructure.Features.Operations;
 public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext user)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly CompareInfo SlotNameComparison = CultureInfo.GetCultureInfo("es").CompareInfo;
     private static T Read<T>(string value) => JsonSerializer.Deserialize<T>(value, Json)!;
     private static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);
 
@@ -112,13 +115,15 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
     public async Task Generate(Guid branch, CancellationToken ct)
     {
         var zone = await db.Branches.Where(x => x.Id == branch).Select(x => x.TimeZoneId).SingleAsync(ct);
-        var today = BranchTimeZone.DateFromUtc(DateTime.UtcNow, zone); var yesterday = today.AddDays(-1);
+        var now = DateTime.UtcNow;
+        var today = BranchTimeZone.DateFromUtc(now, zone); var yesterday = today.AddDays(-1); var tomorrow = today.AddDays(1);
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
         var tasks = await db.ResponsibilityTasks.Include(x => x.Area).Include(x => x.Position).Where(x => x.BranchId == branch && x.IsActive && x.Area!.IsActive && x.Position!.IsActive).ToListAsync(ct);
-        var assignments = await db.ResponsibilityAssignments.Where(x => x.BranchId == branch && x.IsActive && x.FromDate <= today && x.ToDate >= yesterday).ToListAsync(ct);
-        var dateStart = yesterday.ToDateTime(TimeOnly.MinValue); var dateEnd = today.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var assignments = await db.ResponsibilityAssignments.Where(x => x.BranchId == branch && x.IsActive && x.FromDate <= tomorrow && x.ToDate >= yesterday).ToListAsync(ct);
+        var dateStart = yesterday.ToDateTime(TimeOnly.MinValue); var dateEnd = tomorrow.AddDays(1).ToDateTime(TimeOnly.MinValue);
         var shifts = await db.ShiftAssignments.Include(x => x.Employee).Where(x => x.BranchId == branch && !x.IsDeleted && x.Date >= dateStart && x.Date < dateEnd && x.Employee!.IsActive).ToListAsync(ct);
-        var existing = await db.ResponsibilityActivities.Where(x => x.BranchId == branch && x.WorkDate >= yesterday && x.WorkDate <= today)
+        var slots = await ResolveRoleSlots(branch, shifts, ct);
+        var existing = await db.ResponsibilityActivities.Where(x => x.BranchId == branch && x.WorkDate >= yesterday && x.WorkDate <= tomorrow)
             .Join(db.ShiftAssignments.IgnoreQueryFilters().Where(s => s.BranchId == branch), a => a.ShiftAssignmentId, s => s.Id,
                 (a, s) => new { a.TaskId, a.ShiftAssignmentId, s.EmployeeId, s.WorkRoleId, s.RoleSlot, s.StartTime, a.Sequence, a.WorkDate, a.AvailableAtUtc }).ToListAsync(ct);
         var keys = existing.Select(x => (x.TaskId, x.ShiftAssignmentId, x.Sequence)).ToHashSet();
@@ -131,10 +136,9 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
             var date = DateOnly.FromDateTime(shift.Date);
             var start = shift.Date.Date.Add(shift.StartTime); var end = shift.Date.Date.Add(shift.EndTime); if (end <= start) end = end.AddDays(1);
             var utcEnd = BranchTimeZone.ToUtc(end, zone);
-            if (date == yesterday && utcEnd < DateTime.UtcNow) continue;
             var assignment = assignments.SingleOrDefault(x => x.EmployeeId == shift.EmployeeId && x.FromDate <= date && x.ToDate >= date && x.ShiftStartTime == shift.StartTime);
             foreach (var task in tasks.Where(x => (x.Position!.WorkRoleId.HasValue
-                ? MatchesShift(x.Position, shift)
+                ? MatchesShift(x.Position, shift, slots)
                 : x.PositionId == assignment?.PositionId) && ResponsibilitySchedule.IsDue(x, date)))
             {
                 var linked = task.Position!.WorkRoleId.HasValue;
@@ -142,24 +146,27 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
                 foreach (var localTime in ResponsibilitySchedule.Times(task, start, end))
                 {
                     var index = sequence++;
-                    if (!keys.Add((task.Id, shift.Id, index))) continue;
                     var utcTime = BranchTimeZone.ToUtc(localTime, zone);
+                    var due = BranchTimeZone.ToUtc(ResponsibilitySchedule.DueAt(task, localTime, end), zone);
+                    if (date == yesterday && ResponsibilitySchedule.RegistrationCloses(due) < now) continue;
+                    if (date == tomorrow && ResponsibilitySchedule.RegistrationOpens(utcTime) > now) continue;
+                    if (!keys.Add((task.Id, shift.Id, index))) continue;
                     if (linked)
                     {
                         var employeeTime = (task.Id, shift.EmployeeId, date, utcTime);
-                        var scheduledTime = (task.Id, shift.WorkRoleId, shift.StartTime, shift.RoleSlot, date, utcTime);
+                        var roleSlot = slots.GetValueOrDefault(shift.Id);
+                        var scheduledTime = (task.Id, shift.WorkRoleId, shift.StartTime, roleSlot, date, utcTime);
                         if (employeeTimes.Contains(employeeTime) ||
-                            (shift.RoleSlot.HasValue && !scheduledTimes.Add(scheduledTime))) continue;
+                            (roleSlot.HasValue && !scheduledTimes.Add(scheduledTime))) continue;
                         employeeTimes.Add(employeeTime);
                     }
                     else if (!times.Add((task.Id, date, utcTime))) continue;
-                    var due = localTime.AddMinutes(task.WindowMinutes); if (due > end) due = end;
                     db.ResponsibilityActivities.Add(new()
                     {
                         BranchId = branch, TaskId = task.Id, AssignmentId = linked ? null : assignment!.Id, ShiftAssignmentId = shift.Id, EmployeeId = shift.EmployeeId,
                         EmployeeName = $"{shift.Employee!.FirstName} {shift.Employee.LastName}".Trim(), TaskName = task.Name, AreaName = task.Area!.Name, PositionName = task.Position!.Name,
                         Instructions = task.Instructions, ChecklistJson = task.ChecklistJson, Stage = task.Stage, PhotoMode = task.PhotoMode, WorkDate = date, Sequence = index,
-                        AvailableAtUtc = utcTime, DueAtUtc = BranchTimeZone.ToUtc(due, zone), ShiftEndsAtUtc = utcEnd,
+                        AvailableAtUtc = utcTime, DueAtUtc = due, ShiftEndsAtUtc = utcEnd,
                     });
                 }
             }
@@ -167,8 +174,61 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
-    private static bool MatchesShift(ResponsibilityPosition position, Grimorio.Domain.Entities.Scheduling.ShiftAssignment shift) =>
-        position.WorkRoleId == shift.WorkRoleId && (!position.RoleSlot.HasValue || position.RoleSlot == shift.RoleSlot);
+    private static bool MatchesShift(ResponsibilityPosition position, ShiftAssignment shift, Dictionary<Guid, int?> slots) =>
+        position.WorkRoleId == shift.WorkRoleId && (!position.RoleSlot.HasValue || position.RoleSlot == slots.GetValueOrDefault(shift.Id));
+
+    private record SlotTemplate(Guid WorkAreaId, Guid WorkRoleId, TimeSpan StartTime, TimeSpan EndTime, int RequiredCount);
+
+    private async Task<Dictionary<Guid, int?>> ResolveRoleSlots(Guid branch, List<ShiftAssignment> shifts, CancellationToken ct)
+    {
+        var slots = shifts.ToDictionary(s => s.Id, s => s.RoleSlot);
+        var dates = shifts.Where(s => !s.RoleSlot.HasValue).Select(s => s.Date.Date).Distinct().ToArray();
+        if (dates.Length == 0) return slots;
+
+        var days = dates.Select(d => d.DayOfWeek).Distinct().ToArray();
+        var normal = await db.ShiftTemplates.Where(t => t.BranchId == branch && !t.IsDeleted && days.Contains(t.DayOfWeek))
+            .Select(t => new { t.DayOfWeek, Template = new SlotTemplate(t.WorkAreaId, t.WorkRoleId, t.StartTime, t.EndTime, t.RequiredCount) }).ToListAsync(ct);
+        var from = DateTime.SpecifyKind(dates.Min(), DateTimeKind.Utc);
+        var until = DateTime.SpecifyKind(dates.Max().AddDays(1), DateTimeKind.Utc);
+        var special = await db.SpecialDateTemplates.Where(t => !t.IsDeleted && !t.SpecialDate!.IsDeleted &&
+                t.SpecialDate.BranchId == branch && t.SpecialDate.Date >= from && t.SpecialDate.Date < until)
+            .Select(t => new { t.SpecialDate!.Date, Template = new SlotTemplate(t.WorkAreaId, t.WorkRoleId, t.StartTime, t.EndTime, t.RequiredCount) }).ToListAsync(ct);
+
+        foreach (var date in dates)
+        {
+            var templates = special.Where(t => t.Date.Date == date).Select(t => t.Template).ToList();
+            if (templates.Count == 0)
+                templates = normal.Where(t => t.DayOfWeek == date.DayOfWeek).Select(t => t.Template).ToList();
+
+            foreach (var group in shifts.Where(s => s.Date.Date == date).GroupBy(s => (s.WorkAreaId, s.WorkRoleId, s.StartTime)))
+            {
+                var legacy = group.Where(s => !s.RoleSlot.HasValue)
+                    .OrderBy(s => PersonNameSortKey(s.Employee!), Comparer<string>.Create((a, b) =>
+                        SlotNameComparison.Compare(a, b, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace)))
+                    .ThenBy(s => s.Id).ToList();
+                var reserved = group.Where(s => s.RoleSlot.HasValue).Select(s => s.RoleSlot!.Value).ToHashSet();
+                var number = 0;
+                foreach (var template in templates.Where(t => (t.WorkAreaId, t.WorkRoleId, t.StartTime) == group.Key).OrderBy(t => t.EndTime))
+                {
+                    for (var i = 0; i < template.RequiredCount; i++)
+                    {
+                        if (reserved.Contains(++number)) continue;
+                        var index = legacy.FindIndex(s => s.EndTime == template.EndTime);
+                        if (index < 0) continue;
+                        slots[legacy[index].Id] = number;
+                        legacy.RemoveAt(index);
+                    }
+                }
+            }
+        }
+        return slots;
+    }
+
+    private static string PersonNameSortKey(Grimorio.Domain.Entities.Organization.Employee employee)
+    {
+        var parts = $"{employee.FirstName} {employee.LastName}".Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length < 2 ? string.Join(' ', parts) : $"{string.Join(' ', parts.Skip(1))} {parts[0]}";
+    }
 
     public async Task<ResponsibilityDayDto> Day(Guid branch, DateOnly? requestedDate, bool mine, CancellationToken ct)
     {
@@ -180,8 +240,13 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         if (mine)
         {
             var employee = await Employee(branch, ct);
+            var now = DateTime.UtcNow;
+            var recentDue = now.AddMinutes(-ResponsibilitySchedule.LateRegistrationMinutes);
+            var earlyStart = now.AddMinutes(ResponsibilitySchedule.EarlyRegistrationMinutes);
             query = db.ResponsibilityActivities.Include(x => x.Evidence).Where(x => x.BranchId == branch && x.EmployeeId == employee.Id
-                && (x.WorkDate == date || (!requestedDate.HasValue && x.WorkDate == today.AddDays(-1) && x.ShiftEndsAtUtc >= DateTime.UtcNow)));
+                && (x.WorkDate == date || (!requestedDate.HasValue &&
+                    ((x.WorkDate == today.AddDays(-1) && (x.DueAtUtc >= recentDue || x.ShiftEndsAtUtc >= now)) ||
+                     (x.WorkDate == today.AddDays(1) && x.AvailableAtUtc <= earlyStart)))));
         }
         var activities = await query.OrderBy(x => x.AvailableAtUtc).ToListAsync(ct);
         return new() { WorkDate = date, Activities = activities.Select(a => MapActivity(a, !mine)).ToList(),
@@ -191,11 +256,33 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
 
     private async Task<List<ResponsibilityScheduleWarningDto>> Warnings(Guid branch, DateOnly date, CancellationToken ct)
     {
-        var positions = await db.ResponsibilityPositions.Where(x => x.BranchId == branch && x.IsActive).ToListAsync(ct);
+        var tasks = await db.ResponsibilityTasks.Include(x => x.Position)
+            .Where(x => x.BranchId == branch && x.IsActive && x.Area!.IsActive && x.Position!.IsActive).ToListAsync(ct);
+        var positions = tasks.Where(t => ResponsibilitySchedule.IsDue(t, date)).Select(t => t.Position!).DistinctBy(p => p.Id);
         var assignments = await db.ResponsibilityAssignments.Where(x => x.BranchId == branch && x.IsActive && x.FromDate <= date && x.ToDate >= date).ToListAsync(ct);
         var target = date.ToDateTime(TimeOnly.MinValue);
-        var shifts = await db.ShiftAssignments.Where(x => x.BranchId == branch && x.Date == target && !x.IsDeleted).ToListAsync(ct);
+        var shifts = await db.ShiftAssignments.Include(x => x.Employee)
+            .Where(x => x.BranchId == branch && x.Date == target && !x.IsDeleted && x.Employee!.IsActive).ToListAsync(ct);
+        var slots = await ResolveRoleSlots(branch, shifts, ct);
         var warnings = new List<ResponsibilityScheduleWarningDto>();
+        var numberedTasks = tasks.Where(t => t.Position!.WorkRoleId.HasValue && t.Position.RoleSlot.HasValue)
+            .ToDictionary(t => t.Id);
+        if (numberedTasks.Count > 0)
+        {
+            var taskIds = numberedTasks.Keys.ToArray();
+            var pendingActivities = await db.ResponsibilityActivities
+                .Where(a => a.BranchId == branch && a.WorkDate == date && a.Status == ResponsibilityStatus.Pending &&
+                    taskIds.Contains(a.TaskId) && !db.ResponsibilityTransfers.Any(t => t.ActivityId == a.Id))
+                .Select(a => new { a.TaskId, a.ShiftAssignmentId, a.EmployeeName }).Distinct().ToListAsync(ct);
+            var dayShifts = shifts.ToDictionary(s => s.Id);
+            foreach (var activity in pendingActivities)
+            {
+                var task = numberedTasks[activity.TaskId];
+                if (dayShifts.TryGetValue(activity.ShiftAssignmentId, out var shift) && !MatchesShift(task.Position!, shift, slots))
+                    warnings.Add(new(task.PositionId, task.Position!.Name, date, shift.StartTime,
+                        $"{activity.EmployeeName} tiene una actividad generada con la asignacion anterior. Revisa su responsable en la jornada."));
+            }
+        }
         var scheduledEmployees = shifts.Select(x => x.EmployeeId).ToHashSet();
         var retiredShiftIds = await db.ShiftAssignments.IgnoreQueryFilters()
             .Where(x => x.BranchId == branch && x.Date == target && x.IsDeleted).Select(x => x.Id).ToListAsync(ct);
@@ -213,7 +300,7 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         {
             if (position.WorkRoleId.HasValue)
             {
-                if (!shifts.Any(s => MatchesShift(position, s)))
+                if (!shifts.Any(s => MatchesShift(position, s, slots)))
                     warnings.Add(new(position.Id, position.Name, date, TimeSpan.Zero, "No hay un turno confirmado para este rol o casillero."));
                 continue;
             }
@@ -247,15 +334,18 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
     {
         if (phase is not ("Before" or "After")) throw new InvalidOperationException("Momento de captura no valido.");
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
-        var activity = await OwnActivity(branch, id, ct); EnsureOpen(activity);
+        var activity = await OwnActivity(branch, id, ct);
+        var now = DateTime.UtcNow;
+        EnsureOpen(activity, now);
         if (activity.PhotoMode == ResponsibilityPhotoMode.None || (phase == "Before" && activity.PhotoMode != ResponsibilityPhotoMode.BeforeAndAfter)) throw new InvalidOperationException("Esta tarea no requiere esa fotografia.");
         if (phase == "After" && activity.PhotoMode == ResponsibilityPhotoMode.BeforeAndAfter && !activity.Evidence.Any(x => x.EmployeeId == activity.EmployeeId && x.Phase == "Before" && x.ReceivedAtUtc.HasValue))
             throw new InvalidOperationException("Registra primero la fotografia de antes.");
         if (phase == "Before" && activity.Evidence.Any(x => x.EmployeeId == activity.EmployeeId && x.Phase == "After" && x.ReceivedAtUtc.HasValue))
             throw new InvalidOperationException("La evidencia de antes debe tomarse antes de la evidencia final.");
-        var now = DateTime.UtcNow;
         if (activity.Evidence.Count(x => x.EmployeeId == activity.EmployeeId && x.Phase == phase && !x.IsCancelled && (x.ReceivedAtUtc.HasValue || x.ExpiresAtUtc > now)) >= 3) throw new InvalidOperationException("Ya hay tres capturas registradas o pendientes para este momento de la tarea.");
-        var evidence = new ResponsibilityEvidence { BranchId = branch, ActivityId = id, EmployeeId = activity.EmployeeId, Phase = phase, ExpiresAtUtc = now.AddMinutes(30) };
+        var expires = now.AddMinutes(30);
+        var registrationCloses = ResponsibilitySchedule.RegistrationCloses(activity.DueAtUtc);
+        var evidence = new ResponsibilityEvidence { BranchId = branch, ActivityId = id, EmployeeId = activity.EmployeeId, Phase = phase, ExpiresAtUtc = expires < registrationCloses ? expires : registrationCloses };
         db.ResponsibilityEvidence.Add(evidence); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return new(evidence.Id, evidence.CreatedAt, evidence.ExpiresAtUtc);
     }
@@ -269,7 +359,7 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         var now = DateTime.UtcNow;
         if (evidence.ReceivedAtUtc.HasValue) throw new InvalidOperationException("Esta captura ya fue recibida. Actualiza la actividad.");
         if (evidence.IsCancelled || evidence.ExpiresAtUtc.AddHours(48) < now || captured.Kind != DateTimeKind.Utc || captured < evidence.CreatedAt || captured > evidence.ExpiresAtUtc || captured > now.AddMinutes(1)) throw new InvalidOperationException("La captura caduco o su hora no es valida. Toma una fotografia nueva.");
-        EnsureOpen(evidence.Activity!);
+        EnsureOpen(evidence.Activity!, captured);
         if (evidence.Activity!.EmployeeId != employee.Id) throw new InvalidOperationException("La actividad fue reasignada.");
         evidence.StorageKey = key; evidence.Sha256 = hash; evidence.SizeBytes = size; evidence.CapturedAtUtc = captured; evidence.ReceivedAtUtc = now;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
@@ -288,7 +378,7 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
         var activity = await OwnActivity(branch, id, ct);
         if (activity.CompletionKey == dto.IdempotencyKey) { await tx.CommitAsync(ct); return MapActivity(activity, false); }
-        EnsureOpen(activity);
+        EnsureOpen(activity, DateTime.UtcNow);
         if (dto.Notes?.Length > 2000 || (dto.HasIssue && string.IsNullOrWhiteSpace(dto.Notes))) throw new InvalidOperationException("Describe la novedad encontrada (maximo 2000 caracteres).");
         var checks = Read<List<ResponsibilityCheckDto>>(activity.ChecklistJson);
         if (!dto.HasIssue && checks.Any(c => dto.Answers.Any(a => a.Key == c.Key && c.AttentionOptions.Contains(a.Value))))
@@ -326,10 +416,13 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
-    private static void EnsureOpen(ResponsibilityActivity activity)
+    private static void EnsureOpen(ResponsibilityActivity activity, DateTime atUtc)
     {
         if (activity.Status != ResponsibilityStatus.Pending) throw new InvalidOperationException("Esta actividad ya fue registrada.");
-        if (DateTime.UtcNow < activity.AvailableAtUtc) throw new InvalidOperationException("Esta actividad aun no esta disponible. Espera su horario de revision.");
+        if (atUtc < ResponsibilitySchedule.RegistrationOpens(activity.AvailableAtUtc))
+            throw new InvalidOperationException("Aun no se abre el registro de esta actividad.");
+        if (atUtc > ResponsibilitySchedule.RegistrationCloses(activity.DueAtUtc))
+            throw new InvalidOperationException("El plazo de registro de esta actividad ya termino.");
     }
 
     private static ResponsibilityTaskDto MapTask(ResponsibilityTask t) => new() { Id = t.Id, AreaId = t.AreaId, PositionId = t.PositionId, Name = t.Name, Instructions = t.Instructions,
@@ -339,5 +432,6 @@ public class ResponsibilityService(GrimorioDbContext db, ICurrentUserContext use
     private static ResponsibilityActivityDto MapActivity(ResponsibilityActivity a, bool includePreviousOwners = true) => new() { Id = a.Id, EmployeeId = a.EmployeeId, EmployeeName = a.EmployeeName, PositionName = a.PositionName, AreaName = a.AreaName,
         TaskName = a.TaskName, Instructions = a.Instructions, Stage = a.Stage.ToString(), PhotoMode = a.PhotoMode.ToString(), Status = a.Status == ResponsibilityStatus.Pending && a.DueAtUtc < DateTime.UtcNow ? "Overdue" : a.Status.ToString(),
         WorkDate = a.WorkDate, AvailableAtUtc = a.AvailableAtUtc, DueAtUtc = a.DueAtUtc, CompletedAtUtc = a.CompletedAtUtc, Notes = a.Notes, Checklist = Read<List<ResponsibilityCheckDto>>(a.ChecklistJson), Answers = Read<List<ResponsibilityAnswerDto>>(a.AnswersJson),
+        RegistrationOpensAtUtc = ResponsibilitySchedule.RegistrationOpens(a.AvailableAtUtc), RegistrationClosesAtUtc = ResponsibilitySchedule.RegistrationCloses(a.DueAtUtc),
         Evidence = a.Evidence.Where(e => e.ReceivedAtUtc.HasValue && (includePreviousOwners || e.EmployeeId == a.EmployeeId)).Select(e => new ResponsibilityEvidenceDto(e.Id, e.Phase, e.CapturedAtUtc, e.ReceivedAtUtc)).ToList() };
 }

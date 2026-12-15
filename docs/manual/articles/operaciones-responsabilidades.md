@@ -11,6 +11,10 @@ Abre **Operaciones → Responsabilidades**. Consulta con
    Estos puestos no cambian cargos de nómina ni permisos de acceso.
 2. Configura tareas, instrucciones, frecuencia, días habilitados y momento del
    turno. Revisa ventana de cumplimiento, repetición, checklist y evidencia.
+   Las tareas de cierre se programan a la hora de fin del turno. El registro se
+   habilita 15 minutos antes de la hora programada y se cierra 30 minutos
+   después del vencimiento. Por ejemplo, un cierre a las 22:00 con 30 minutos
+   para la tarea se puede registrar de 21:45 a 23:00.
 3. En **Puestos operativos**, vincula el puesto con un **Rol de Horarios**.
    Déjalo sin número para asignar las tareas a todos los turnos del rol o
    selecciona un casillero numerado del tablero para asignarlas solo a ese cupo.

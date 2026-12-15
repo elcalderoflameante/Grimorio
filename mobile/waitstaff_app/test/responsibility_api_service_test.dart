@@ -26,6 +26,18 @@ Map<String, dynamic> activity({List<Map<String, dynamic>> photos = const []}) =>
     };
 
 void main() {
+  test('registration is allowed only inside the window returned by the server', () {
+    final model = ResponsibilityActivity.fromJson({
+      ...activity(),
+      'registrationOpensAtUtc': '2026-10-21T11:45:00Z',
+      'registrationClosesAtUtc': '2026-10-21T13:30:00Z',
+    });
+    expect(model.canRegisterAt(DateTime.utc(2026, 10, 21, 11, 44)), isFalse);
+    expect(model.canRegisterAt(DateTime.utc(2026, 10, 21, 11, 45)), isTrue);
+    expect(model.canRegisterAt(DateTime.utc(2026, 10, 21, 13, 30)), isTrue);
+    expect(model.canRegisterAt(DateTime.utc(2026, 10, 21, 13, 31)), isFalse);
+  });
+
   late Directory root;
   late Dio dio;
   late ResponsibilityApiService service;

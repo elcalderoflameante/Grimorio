@@ -28,7 +28,13 @@ rule.Stage = ResponsibilityStage.DuringShift; rule.IntervalMinutes = 60;
 var start = new DateTime(2026, 10, 21, 22, 0, 0); var end = start.AddHours(4);
 Check(ResponsibilitySchedule.Times(rule, start, end).Count() == 4 && ResponsibilitySchedule.Times(rule, start, end).Last().Day == 22, "Overnight recurring checks");
 rule.Stage = ResponsibilityStage.Closing; rule.WindowMinutes = 30;
-Check(ResponsibilitySchedule.Times(rule, start, end).Single() == end.AddMinutes(-30), "Closing window");
+var closingAt = ResponsibilitySchedule.Times(rule, start, end).Single();
+var closingDue = ResponsibilitySchedule.DueAt(rule, closingAt, end);
+Check(closingAt == end && closingDue == end.AddMinutes(30), "Closing starts at shift end and keeps its full duration");
+Check(ResponsibilitySchedule.RegistrationOpens(closingAt) == end.AddMinutes(-15) &&
+    ResponsibilitySchedule.RegistrationCloses(closingDue) == end.AddHours(1), "Closing registration tolerance crosses into the next day");
+rule.Stage = ResponsibilityStage.DuringShift;
+Check(ResponsibilitySchedule.DueAt(rule, end.AddMinutes(-5), end) == end, "During-shift tasks keep their original nominal deadline");
 Check(BranchTimeZone.ToUtc(new DateTime(2026, 10, 21, 10, 0, 0), "America/Guayaquil").Hour == 15, "Branch timezone");
 
 if (!args.Contains("--database")) { Console.WriteLine($"{count} scheduling checks passed. Use --database only with the isolated test container."); return; }
@@ -64,6 +70,11 @@ var definition = await service.SaveTask(branchId, new() { AreaId = area.Id, Posi
 await service.Generate(branchId, default); await service.Generate(branchId, default);
 Check(await db.ResponsibilityActivities.CountAsync(x => x.BranchId == branchId) == 1, "Repeated generation must not duplicate work");
 var activity = await db.ResponsibilityActivities.SingleAsync(x => x.BranchId == branchId);
+// Keep the fixed shift schedule for generation assertions, but exercise evidence inside its window.
+var originalSchedule = (activity.AvailableAtUtc, activity.DueAtUtc);
+activity.AvailableAtUtc = DateTime.UtcNow.AddMinutes(-5);
+activity.DueAtUtc = DateTime.UtcNow.AddMinutes(25);
+await db.SaveChangesAsync();
 definition.Name = "Nombre nuevo"; await service.SaveTask(branchId, definition, default);
 Check(activity.TaskName == "Revisar bano", "Template edits preserve the activity snapshot");
 actor.UserId = secondUser.Id;
@@ -88,6 +99,8 @@ var completed = await service.Complete(branchId, activity.Id, completion, defaul
 var replay = await service.Complete(branchId, activity.Id, completion, default);
 Check(completed.Status == "CompletedWithIssue" && replay.CompletedAtUtc == completed.CompletedAtUtc, "Completion retries preserve the original record");
 await Rejected(() => service.Transfer(branchId, activity.Id, new(second.Id, "Ausencia"), default), "Completed history cannot be reassigned");
+(activity.AvailableAtUtc, activity.DueAtUtc) = originalSchedule;
+await db.SaveChangesAsync();
 definition.Id = Guid.Empty; definition.Name = "Revisar salon"; definition.PhotoMode = "None"; definition.Checklist = [];
 await service.SaveTask(branchId, definition, default); await service.Generate(branchId, default);
 var pending = await db.ResponsibilityActivities.SingleAsync(x => x.BranchId == branchId && x.Status == ResponsibilityStatus.Pending);
@@ -98,10 +111,13 @@ Check(pending.EmployeeId == second.Id && await db.ResponsibilityTransfers.CountA
 
 var barRole = new WorkRole { BranchId = branchId, WorkAreaId = workArea.Id, Name = "Bar" };
 var third = new Employee { BranchId = branchId, PositionId = position.Id, FirstName = "Beatriz", LastName = "Checks", Email = $"{Guid.NewGuid()}@example.invalid", IdentificationNumber = Guid.NewGuid().ToString("N")[..10] };
-var thirdShift = new ShiftAssignment { BranchId = branchId, EmployeeId = third.Id, Date = shift.Date, StartTime = TimeSpan.FromHours(1), EndTime = shift.EndTime, WorkAreaId = workArea.Id, WorkRoleId = role.Id, RoleSlot = 2 };
+var thirdShift = new ShiftAssignment { BranchId = branchId, EmployeeId = third.Id, Date = shift.Date, StartTime = TimeSpan.FromHours(1), EndTime = shift.EndTime, WorkAreaId = workArea.Id, WorkRoleId = role.Id };
 shift.WorkRoleId = barRole.Id; shift.RoleSlot = 1;
 secondShift.StartTime = thirdShift.StartTime; secondShift.RoleSlot = 1;
-db.AddRange(barRole, third, thirdShift); await db.SaveChangesAsync();
+db.AddRange(barRole, third, thirdShift,
+    new ShiftTemplate { BranchId = branchId, DayOfWeek = shift.Date.DayOfWeek, WorkAreaId = workArea.Id,
+        WorkRoleId = role.Id, StartTime = thirdShift.StartTime, EndTime = thirdShift.EndTime, RequiredCount = 2 });
+await db.SaveChangesAsync();
 
 var bar = await service.SaveNamed(branchId, "positions", new() { Name = "Bar", WorkRoleId = barRole.Id }, default);
 var allTables = await service.SaveNamed(branchId, "positions", new() { Name = "Todas las mesas", WorkRoleId = role.Id }, default);
@@ -119,6 +135,11 @@ Check(numbered.EmployeeId == second.Id && numbered.AvailableAtUtc == BranchTimeZ
 await service.Transfer(branchId, numbered.Id, new(third.Id, "Cobertura de turno", IncludeShiftPending: true), default);
 Check(linked.Where(x => x.ShiftAssignmentId == secondShift.Id).All(x => x.EmployeeId == third.Id), "Batch transfer moves pending tasks from the same shift");
 Check(activity.EmployeeId == employee.Id && activity.Status == ResponsibilityStatus.CompletedWithIssue, "Batch transfer preserves completed work");
+var tableTwo = await service.SaveNamed(branchId, "positions", new() { Name = "Casillero dos", WorkRoleId = role.Id, RoleSlot = 2 }, default);
+var slotTwoTask = await service.SaveTask(branchId, new() { PositionId = tableTwo.Id, AreaId = area.Id, Name = "Preparar segundo casillero", AnchorDate = localDate }, default);
+var sheet = await service.Day(branchId, localDate, false, default);
+Check(sheet.Activities.Single(x => x.TaskName == slotTwoTask.Name).EmployeeId == third.Id &&
+    sheet.Warnings.All(w => w.PositionId != tableTwo.Id), "An unnumbered saved shift fills the same available slot in responsibilities and warnings");
 
 var monthChange = new DateTime(localDate.Year, localDate.Month, 1).AddMonths(2);
 var lastDay = monthChange.AddDays(-1);
@@ -143,6 +164,28 @@ Check((await replace.Handle(week, default)).Select(x => x.Id).SequenceEqual(save
 week.Assignments[1].RoleSlot = 2;
 await Rejected(() => replace.Handle(week, default), "Two employees cannot occupy the same slot");
 Check(await db.ShiftAssignments.CountAsync(x => x.BranchId == branchId && x.Date >= lastDay) == 3, "Invalid slot preserves prior shifts");
+
+var closingTask = await service.SaveTask(branchId, new() {
+    PositionId = bar.Id, AreaId = area.Id, Name = "Cerrar bar", AnchorDate = localDate,
+    Stage = "Closing", PhotoMode = "None", WindowMinutes = 30,
+}, default);
+await service.Generate(branchId, default);
+var closing = await db.ResponsibilityActivities.SingleAsync(x => x.TaskId == closingTask.Id);
+var closingDto = await service.MyActivity(branchId, closing.Id, default);
+Check(closingDto.AvailableAtUtc == closing.ShiftEndsAtUtc &&
+    closingDto.RegistrationOpensAtUtc == closing.ShiftEndsAtUtc.AddMinutes(-15) &&
+    closingDto.RegistrationClosesAtUtc == closing.ShiftEndsAtUtc.AddHours(1), "The activity API exposes the complete closing registration window");
+var now = DateTime.UtcNow;
+var registration = new CompleteResponsibilityDto { IdempotencyKey = Guid.NewGuid() };
+closing.AvailableAtUtc = now.AddMinutes(20); closing.DueAtUtc = now.AddMinutes(50);
+await db.SaveChangesAsync();
+await Rejected(() => service.Complete(branchId, closing.Id, registration, default), "Cannot register before the early window");
+closing.AvailableAtUtc = now.AddHours(-2); closing.DueAtUtc = now.AddMinutes(-35);
+await db.SaveChangesAsync();
+await Rejected(() => service.Complete(branchId, closing.Id, registration, default), "Cannot register after the grace period");
+closing.AvailableAtUtc = now.AddMinutes(-40); closing.DueAtUtc = now.AddMinutes(-10);
+await db.SaveChangesAsync();
+Check((await service.Complete(branchId, closing.Id, registration, default)).Status == "Completed", "Registration is accepted during the grace period");
 Console.WriteLine($"{count} scheduling and isolated PostgreSQL checks passed.");
 
 sealed class CheckUser : ICurrentUserContext { public Guid UserId { get; set; } }

@@ -221,6 +221,7 @@ class _ResponsibilityActivityPageState
       _allowPop = false;
   String? _error;
   VoidCallback? _releaseUpdateDeferral;
+  Timer? _registrationTimer;
   @override
   void initState() {
     super.initState();
@@ -228,6 +229,9 @@ class _ResponsibilityActivityPageState
     _notes = TextEditingController(text: _activity.notes ?? '');
     _answers.addAll(_activity.answers);
     _hasIssue = _activity.status == 'CompletedWithIssue';
+    _registrationTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted && _activity.isPending) setState(() {});
+    });
     unawaited(_refresh());
   }
 
@@ -239,6 +243,7 @@ class _ResponsibilityActivityPageState
 
   @override
   void dispose() {
+    _registrationTimer?.cancel();
     _releaseUpdateDeferral?.call();
     _notes.dispose();
     super.dispose();
@@ -329,7 +334,7 @@ class _ResponsibilityActivityPageState
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || (!_pendingCompletion && !_activity.isAvailable)) return;
     if (!_pendingCompletion &&
         _activity.checklist.any((c) => !_answers.containsKey(c.key))) {
       setState(() => _error = 'Completa todos los controles.');
@@ -479,13 +484,21 @@ class _ResponsibilityActivityPageState
           Text(
             '${_stage(_activity.stage)} · ${_time(_activity.availableAt)}–${_time(_activity.dueAt)} · ${_status(_activity.status)}',
           ),
+          if (_activity.registrationClosesAt case final closes?)
+            Text(
+              'Registro: ${_time(_activity.registrationOpensAt)}–${_time(closes)}',
+            ),
           if (_activity.instructions.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(_activity.instructions),
             ),
-          if (_activity.isPending && !_activity.isAvailable)
-            const _Notice('Esta actividad se habilitará a la hora indicada.'),
+          if (_activity.isPending && !_activity.isAvailable && !_pendingCompletion)
+            _Notice(
+              DateTime.now().isBefore(_activity.registrationOpensAt)
+                  ? 'El registro se habilitará a las ${_time(_activity.registrationOpensAt)}.'
+                  : 'El plazo de registro ya terminó.',
+            ),
           if (_pendingCompletion)
             const _Notice(
               'Registro pendiente de confirmar. Reintenta el envío antes de modificar respuestas.',

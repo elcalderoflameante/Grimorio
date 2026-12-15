@@ -28,13 +28,18 @@ class ResponsibilityActivity {
       status,
       workDate;
   final DateTime availableAt, dueAt;
+  final DateTime? _registrationOpensAt, registrationClosesAt;
   final String? notes;
   final List<ResponsibilityCheck> checklist;
   final Map<String, String> answers;
   final List<ResponsibilityEvidence> evidence;
   bool get isPending => status == 'Pending' || status == 'Overdue';
-  bool get isAvailable =>
-      isPending && !DateTime.now().toUtc().isBefore(availableAt);
+  DateTime get registrationOpensAt => _registrationOpensAt ?? availableAt;
+  bool get isAvailable => canRegisterAt(DateTime.now());
+  bool canRegisterAt(DateTime now) =>
+      isPending &&
+      !now.isBefore(registrationOpensAt) &&
+      !(registrationClosesAt?.isBefore(now) ?? false);
   ResponsibilityActivity.fromJson(Map<String, dynamic> json)
     : id = json['id'] as String,
       taskName = json['taskName'] as String,
@@ -47,6 +52,12 @@ class ResponsibilityActivity {
       workDate = json['workDate'] as String,
       availableAt = DateTime.parse(json['availableAtUtc'] as String).toUtc(),
       dueAt = DateTime.parse(json['dueAtUtc'] as String).toUtc(),
+      _registrationOpensAt = DateTime.tryParse(
+        json['registrationOpensAtUtc'] as String? ?? '',
+      )?.toUtc(),
+      registrationClosesAt = DateTime.tryParse(
+        json['registrationClosesAtUtc'] as String? ?? '',
+      )?.toUtc(),
       notes = json['notes'] as String?,
       checklist = (json['checklist'] as List? ?? [])
           .map((e) => ResponsibilityCheck.fromJson(e as Map<String, dynamic>))

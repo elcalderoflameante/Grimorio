@@ -71,6 +71,8 @@ public class ResponsibilityActivityDto
     public DateOnly WorkDate { get; set; }
     public DateTime AvailableAtUtc { get; set; }
     public DateTime DueAtUtc { get; set; }
+    public DateTime RegistrationOpensAtUtc { get; set; }
+    public DateTime RegistrationClosesAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
     public string? Notes { get; set; }
     public List<ResponsibilityCheckDto> Checklist { get; set; } = [];
