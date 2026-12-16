@@ -225,7 +225,8 @@ public class CreateExpenseHandler : IRequestHandler<CreateExpenseCommand, Expens
 
         if (req.DeliveryOrderId.HasValue)
         {
-            var order = await _db.Orders.AsNoTracking().SingleAsync(o => o.Id == req.DeliveryOrderId && o.BranchId == req.BranchId, ct);
+            var order = await _db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == req.DeliveryOrderId && o.BranchId == req.BranchId, ct)
+                ?? throw new KeyNotFoundException("Pedido a domicilio no encontrado.");
             if (order.Type != Grimorio.Domain.Entities.POS.OrderType.Delivery || order.Status == Grimorio.Domain.Entities.POS.OrderStatus.Cancelled)
                 throw new InvalidOperationException("El gasto debe pertenecer a un pedido a domicilio no cancelado.");
             if (await _db.Expenses.AnyAsync(e => e.DeliveryOrderId == order.Id && e.Status == ExpenseStatus.Registered && !e.IsDeleted, ct))
@@ -250,6 +251,9 @@ public class CancelExpenseHandler : IRequestHandler<CancelExpenseCommand, Expens
 
     public async Task<ExpenseDto> Handle(CancelExpenseCommand req, CancellationToken ct)
     {
+        var reason = FinanceValidator.NormalizeOptional(req.Reason);
+        if (reason?.Length > 300)
+            throw new InvalidOperationException("El motivo de anulacion no puede superar los 300 caracteres.");
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         var expense = await _db.Expenses
@@ -287,7 +291,7 @@ public class CancelExpenseHandler : IRequestHandler<CancelExpenseCommand, Expens
         expense.CancelledAt = DateTime.UtcNow;
         expense.CancelledBy = req.UserId;
         expense.CancelledByName = req.UserName;
-        expense.CancellationReason = FinanceValidator.NormalizeOptional(req.Reason);
+        expense.CancellationReason = reason;
 
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

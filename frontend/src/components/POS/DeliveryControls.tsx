@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { App, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Typography } from 'antd';
 import { CarOutlined, DollarOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { isAxiosError } from 'axios';
 import type { CostCenterDto, CreateExpenseDto, ExpenseCategoryDto, OrderDto, PaymentMethodConfigDto, TaxRateDto } from '../../types';
 import { cashApi, financeApi, posApi } from '../../services/api';
 import { useAuth } from '../../context/useAuth';
@@ -47,7 +48,11 @@ export default function DeliveryControls({ order, locked, disabled, onChanged }:
             ?? available.find(t => t.isDefault)?.id });
       } else {
         const [catalogs, session] = await Promise.all([
-          financeApi.getExpenseCatalogs(), cashApi.getActiveSession().catch(() => null),
+          financeApi.getExpenseCatalogs(), hasPermission(PERMISSIONS.billing.cashView)
+            ? cashApi.getActiveSession().catch(error => {
+              if (isAxiosError(error) && error.response?.status === 404) return null;
+              throw error;
+            }) : Promise.resolve(null),
         ]);
         setCenters(catalogs.data.costCenters);
         setCategories(catalogs.data.categories);
@@ -96,6 +101,7 @@ export default function DeliveryControls({ order, locked, disabled, onChanged }:
     <Modal title={mode === 'charge' ? 'Domicilio cobrado al cliente' : `Pago al motorizado - Orden #${order.number}`}
       open={mode !== null} onCancel={() => { if (!busy) setMode(null); }} onOk={save} confirmLoading={busy}
       okText="Guardar" cancelText="Cancelar" destroyOnHidden style={{ top: 24 }}
+      okButtonProps={{ disabled: mode === 'expense' && !!cashExpense && !sessionId }}
       styles={{ body: { maxHeight: 'calc(100dvh - 180px)', overflowY: 'auto' } }}>
       {mode === 'charge' ? <Form form={chargeForm} layout="vertical" preserve>
         <Form.Item name="amount" label="Valor final del domicilio (IVA incluido)" rules={[{ required: true }]}>

@@ -245,23 +245,28 @@ public class FinanceController : ControllerBase
         if (!TryGetBranchId(out var branchId)) return Unauthorized("BranchId no valido en el token.");
         if (!TryGetUserId(out var userId)) return Unauthorized("UserId no valido en el token.");
 
-        var result = await _mediator.Send(new CreateExpenseCommand
+        try
         {
-            DeliveryOrderId = dto.DeliveryOrderId,
-            BranchId = branchId,
-            UserId = userId,
-            UserName = BuildUserName(),
-            ExpenseDate = dto.ExpenseDate,
-            CostCenterId = dto.CostCenterId,
-            ExpenseCategoryId = dto.ExpenseCategoryId,
-            PaymentMethodConfigId = dto.PaymentMethodConfigId,
-            CashSessionId = dto.CashSessionId,
-            SupplierName = dto.SupplierName,
-            DocumentNumber = dto.DocumentNumber,
-            Amount = dto.Amount,
-            Notes = dto.Notes,
-        }, ct);
-        return Ok(result);
+            var result = await _mediator.Send(new CreateExpenseCommand
+            {
+                DeliveryOrderId = dto.DeliveryOrderId,
+                BranchId = branchId,
+                UserId = userId,
+                UserName = BuildUserName(),
+                ExpenseDate = dto.ExpenseDate,
+                CostCenterId = dto.CostCenterId,
+                ExpenseCategoryId = dto.ExpenseCategoryId,
+                PaymentMethodConfigId = dto.PaymentMethodConfigId,
+                CashSessionId = dto.CashSessionId,
+                SupplierName = dto.SupplierName,
+                DocumentNumber = dto.DocumentNumber,
+                Amount = dto.Amount,
+                Notes = dto.Notes,
+            }, ct);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
     }
 
     [Authorize(Policy = "Finance.Expenses.Cancel")]
@@ -271,15 +276,20 @@ public class FinanceController : ControllerBase
         if (!TryGetBranchId(out var branchId)) return Unauthorized("BranchId no valido en el token.");
         if (!TryGetUserId(out var userId)) return Unauthorized("UserId no valido en el token.");
 
-        var result = await _mediator.Send(new CancelExpenseCommand
+        try
         {
-            Id = id,
-            BranchId = branchId,
-            UserId = userId,
-            UserName = BuildUserName(),
-            Reason = dto.Reason,
-        }, ct);
-        return Ok(result);
+            var result = await _mediator.Send(new CancelExpenseCommand
+            {
+                Id = id,
+                BranchId = branchId,
+                UserId = userId,
+                UserName = BuildUserName(),
+                Reason = dto.Reason,
+            }, ct);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
     }
 
     private bool TryGetBranchId(out Guid branchId)
