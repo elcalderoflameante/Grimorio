@@ -59,9 +59,10 @@ void main() {
       );
       await tester.tap(find.text('Abrir conteo'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cerveza'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(1), '3,5');
+      await tester.enterText(
+        find.byKey(const ValueKey('quantity-line')),
+        '3,5',
+      );
       service.response.complete(
         AppUpdateInfo(
           versionCode: 3,
@@ -77,12 +78,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Actualizar ahora'), findsNothing);
       expect(
-        tester.widget<TextField>(find.byType(TextField).at(1)).controller!.text,
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('quantity-line')))
+            .controller!
+            .text,
         '3,5',
       );
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
       expect(find.text('Actualizar ahora'), findsNothing);
+      // Clearing an unconfirmed value returns to the unchanged empty draft.
+      await tester.enterText(find.byKey(const ValueKey('quantity-line')), '');
+      await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Actualizar ahora'), findsOneWidget);

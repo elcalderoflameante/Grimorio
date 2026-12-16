@@ -188,6 +188,56 @@ Check(legacyOrder.Lines.Select(l => l.ArticleName).SequenceEqual(new[] { "Carne"
 Check(await db.WarehouseStock.Where(s => s.Id == stock.Id).Select(s => s.Quantity).SingleAsync() == 10
     && !await db.StockMovements.AnyAsync(s => s.BranchId == branchId) && !await db.StockReservations.AnyAsync(s => s.BranchId == branchId), "Reordering never changes stock, movements or reservations");
 Check(!db.Database.HasPendingModelChanges(), "Migration snapshot matches inventory count model");
+
+var scheduledArticles = new[] { "Calendar daily", "Calendar rescheduled", "Calendar weekly", "Calendar empty" }
+    .Select(name => new InventoryArticle { BranchId = branchId, Name = name, BaseUnitId = unit.Id, CategoryId = category.Id, Type = ArticleType.Ingredient }).ToArray();
+db.AddRange(scheduledArticles); await db.SaveChangesAsync();
+var calendarMonday = new StaffInventoryCountService(db, actor, new FixedClock(new DateTimeOffset(2026, 12, 14, 22, 0, 0, TimeSpan.Zero)));
+var calendarFriday = new StaffInventoryCountService(db, actor, new FixedClock(new DateTimeOffset(2026, 12, 18, 22, 0, 0, TimeSpan.Zero)));
+var calendarSaturday = new StaffInventoryCountService(db, actor, new FixedClock(new DateTimeOffset(2026, 12, 19, 22, 0, 0, TimeSpan.Zero)));
+var calendarArea = await calendarMonday.SaveArea(branchId, new() { Name = "Calendar area", UserIds = [actor.UserId], Rules = [
+    new(scheduledArticles[0].Id, warehouse.Id, "Daily"), new(scheduledArticles[1].Id, warehouse.Id, "Daily"),
+    new(scheduledArticles[2].Id, warehouse.Id, "Weekly", 3)] }, default);
+var calendarDraft = await calendarMonday.Start(branchId, calendarArea.Id, default);
+Check(calendarDraft.Lines.Select(l => l.ArticleId).SequenceEqual(scheduledArticles.Take(2).Select(a => a.Id)), "Weekly article is absent before its configured day");
+var preservedLine = calendarDraft.Lines.Single(l => l.ArticleId == scheduledArticles[0].Id);
+var retiredLine = calendarDraft.Lines.Single(l => l.ArticleId == scheduledArticles[1].Id);
+var zeroSaved = await calendarMonday.SaveLine(branchId, calendarDraft.Id, preservedLine.Id, new(0, "Counted before schedule change"), default);
+var zeroTimestamp = zeroSaved.Lines.Single(l => l.Id == preservedLine.Id).CountedAt;
+var clearedInline = await calendarMonday.SaveLine(branchId, calendarDraft.Id, preservedLine.Id, new(null, "", zeroTimestamp), default);
+Check(clearedInline.Lines.Single(l => l.Id == preservedLine.Id) is { Quantity: null, ExpectedQuantity: null, CountedAt: null }, "Clearing an inline quantity returns the line to pending and removes its comparison snapshot");
+await calendarMonday.SaveLine(branchId, calendarDraft.Id, preservedLine.Id, new(0, "Counted before schedule change"), default);
+calendarArea.Rules = scheduledArticles.Take(3).Select(a => new InventoryCountRuleDto(a.Id, warehouse.Id, "Weekly", 3)).ToList();
+await calendarMonday.SaveArea(branchId, calendarArea, default);
+db.ChangeTracker.Clear();
+var calendarPending = (await calendarMonday.Mine(branchId, default)).Single(a => a.AreaId == calendarArea.Id);
+Check(calendarPending.PendingArticles == 0 && calendarPending.DraftId == calendarDraft.Id, "Pending badge excludes uncounted articles moved to a future frequency");
+var synchronized = await calendarMonday.Start(branchId, calendarArea.Id, default);
+Check(synchronized.Lines.Count == 1 && synchronized.Lines.Single().Quantity == 0 && synchronized.Lines.Single().Notes == "Counted before schedule change", "Draft synchronization retains zero and notes while removing only untouched out-of-schedule lines");
+await Reject(() => calendarMonday.SaveLine(branchId, synchronized.Id, retiredLine.Id, new(3, "Stale app"), default), "Removed draft line cannot be counted by an outdated client");
+await calendarMonday.Submit(branchId, synchronized.Id, default);
+db.ChangeTracker.Clear();
+var lateCount = await calendarFriday.Start(branchId, calendarArea.Id, default);
+Check(lateCount.Lines.Select(l => l.ArticleId).SequenceEqual(scheduledArticles.Skip(1).Take(2).Select(a => a.Id)), "Uncounted Wednesday items remain pending on Friday without repeating completed weekly items");
+foreach (var line in lateCount.Lines) await calendarFriday.SaveLine(branchId, lateCount.Id, line.Id, new(2, "Late weekly count"), default);
+await calendarFriday.Submit(branchId, lateCount.Id, default);
+db.ChangeTracker.Clear();
+Check((await calendarSaturday.Mine(branchId, default)).Single(a => a.AreaId == calendarArea.Id).PendingArticles == 0, "Weekly articles disappear from routine pending after submission");
+await calendarSaturday.Review(branchId, lateCount.Id, new("RecountRequested", "Verify weekly items"), default);
+var forcedRecount = await calendarSaturday.Start(branchId, calendarArea.Id, default);
+Check(forcedRecount.RecountOfId == lateCount.Id && forcedRecount.Lines.Count == 2, "Explicit recount remains available outside routine due items");
+
+var emptyArea = await calendarMonday.SaveArea(branchId, new() { Name = "Empty calendar draft", UserIds = [actor.UserId], Rules = [new(scheduledArticles[3].Id, warehouse.Id, "Daily")] }, default);
+var emptyDraft = await calendarMonday.Start(branchId, emptyArea.Id, default);
+emptyArea.Rules = [new(scheduledArticles[3].Id, warehouse.Id, "Weekly", 3)];
+await calendarMonday.SaveArea(branchId, emptyArea, default); db.ChangeTracker.Clear();
+Check((await calendarMonday.Mine(branchId, default)).Single(a => a.AreaId == emptyArea.Id) is { PendingArticles: 0, DraftId: null }, "Untouched out-of-schedule draft does not force an unnecessary count");
+await Reject(() => calendarMonday.Start(branchId, emptyArea.Id, default), "Cannot start a count with no scheduled articles");
+db.ChangeTracker.Clear();
+var rebuilt = await calendarFriday.Start(branchId, emptyArea.Id, default);
+Check(rebuilt.Id != emptyDraft.Id && rebuilt.BusinessDate == new DateOnly(2026, 12, 18) && rebuilt.Lines.Count == 1, "Empty stale draft is rebuilt on the next eligible counting date");
+Check(await db.WarehouseStock.Where(s => s.Id == stock.Id).Select(s => s.Quantity).SingleAsync() == 10
+    && !await db.StockMovements.AnyAsync(s => s.BranchId == branchId) && !await db.StockReservations.AnyAsync(s => s.BranchId == branchId), "Calendar synchronization and late weekly counts never adjust inventory");
 Console.WriteLine($"{checks} staff inventory count checks passed, including isolated PostgreSQL persistence.");
 
 sealed class CheckUser : ICurrentUserContext
@@ -195,4 +245,9 @@ sealed class CheckUser : ICurrentUserContext
     public Guid UserId { get; set; }
     public string? UserEmail => "checks@example.invalid";
     public bool IsAuthenticated => true;
+}
+
+sealed class FixedClock(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
 }

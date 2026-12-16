@@ -9,12 +9,12 @@ using Microsoft.EntityFrameworkCore;
 namespace Grimorio.Infrastructure.Features.Inventory;
 
 /// <summary>Records observations only. This service never writes stock, reservations or movements.</summary>
-public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContext user)
+public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContext user, TimeProvider? clock = null)
 {
     private Task<int> Lock(Guid branch, CancellationToken ct) => db.Database.ExecuteSqlInterpolatedAsync(
         $"SELECT pg_advisory_xact_lock(hashtext({$"inventory-counts:{branch}"}))", ct);
 
-    private async Task<DateOnly> Today(Guid branch, CancellationToken ct) => BranchTimeZone.DateFromUtc(DateTime.UtcNow,
+    private async Task<DateOnly> Today(Guid branch, CancellationToken ct) => BranchTimeZone.DateFromUtc((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime,
         await db.Branches.Where(x => x.Id == branch && x.IsActive).Select(x => x.TimeZoneId).SingleAsync(ct));
 
     private async Task<string> ActorName(Guid branch, CancellationToken ct) => await db.Users.Where(UserAccessPolicy.ActiveAccount)
@@ -98,9 +98,21 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
                 && x.BusinessDate >= from && x.BusinessDate <= date).SelectMany(x => x.Lines.Select(l => new { l.ArticleId, l.WarehouseId, x.BusinessDate })).ToListAsync(ct);
         var articles = await db.InventoryArticles.Where(x => x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
         var warehouses = await db.Warehouses.Where(x => x.BranchId == branch && x.IsActive).Select(x => x.Id).ToListAsync(ct);
-        return area.Rules.Where(r => articles.Contains(r.ArticleId) && warehouses.Contains(r.WarehouseId)
+        return area.Rules.Where(r => !r.IsDeleted && articles.Contains(r.ArticleId) && warehouses.Contains(r.WarehouseId)
             && IsDue(r.Frequency, r.WeekDay, date, completed.Where(x => x.ArticleId == r.ArticleId && x.WarehouseId == r.WarehouseId).Select(x => x.BusinessDate)))
             .OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id).ToList();
+    }
+
+    private async Task<List<StaffInventoryCountLine>> ScheduledDraftLines(Guid branch, InventoryCountArea area, StaffInventoryCount draft, CancellationToken ct)
+    {
+        var lines = draft.Lines.Where(l => !l.IsDeleted).ToList();
+        // An explicit recount is an exception to the routine calendar. Existing
+        // observations (including notes and zero) must never disappear on reconfiguration.
+        if (draft.RecountOfId != null) return lines;
+        var due = (await DueRules(branch, area, draft.BusinessDate, ct))
+            .Select(r => (r.ArticleId, r.WarehouseId)).ToHashSet();
+        return lines.Where(l => l.Quantity != null || !string.IsNullOrWhiteSpace(l.Notes)
+            || due.Contains((l.ArticleId, l.WarehouseId))).ToList();
     }
 
     public async Task<List<InventoryCountDueDto>> Mine(Guid branch, CancellationToken ct)
@@ -113,7 +125,9 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         {
             var draft = await db.StaffInventoryCounts.Include(x => x.Lines).SingleOrDefaultAsync(x => x.BranchId == branch && x.AreaId == area.Id && x.Status == "Draft", ct);
             var recount = await db.StaffInventoryCounts.AnyAsync(x => x.BranchId == branch && x.AreaId == area.Id && x.Status == "RecountRequested", ct);
-            var pending = draft?.Lines.Count(x => x.Quantity == null) ?? (await DueRules(branch, area, date, ct)).Count;
+            var scheduled = draft == null ? [] : await ScheduledDraftLines(branch, area, draft, ct);
+            if (scheduled.Count == 0) draft = null;
+            var pending = draft == null ? (await DueRules(branch, area, date, ct)).Count : scheduled.Count(x => x.Quantity == null);
             result.Add(new(area.Id, area.Name, pending, draft?.Id, draft?.CounterName, recount));
         }
         return result;
@@ -124,7 +138,18 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
         var area = await Area(branch, areaId, true, ct); var date = await Today(branch, ct);
         var draft = await db.StaffInventoryCounts.Include(x => x.Lines).SingleOrDefaultAsync(x => x.BranchId == branch && x.AreaId == areaId && x.Status == "Draft", ct);
-        if (draft != null) { await tx.CommitAsync(ct); return Map(draft, false); }
+        if (draft != null)
+        {
+            var scheduled = await ScheduledDraftLines(branch, area, draft, ct);
+            foreach (var line in draft.Lines.Where(l => !l.IsDeleted && !scheduled.Contains(l)).ToList()) db.Remove(line);
+            if (scheduled.Count > 0)
+            {
+                await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Map(draft, false);
+            }
+            // Empty, untouched drafts can be rebuilt for the current date. This
+            // leaves submitted documents and all recorded observations intact.
+            db.Remove(draft); await db.SaveChangesAsync(ct);
+        }
         var recount = await db.StaffInventoryCounts.Include(x => x.Lines).Where(x => x.BranchId == branch && x.AreaId == areaId && x.Status == "RecountRequested").OrderBy(x => x.SubmittedAt).FirstOrDefaultAsync(ct);
         var rules = await DueRules(branch, area, date, ct);
         var count = new StaffInventoryCount { BranchId = branch, AreaId = area.Id, AreaName = area.Name, BusinessDate = date,
@@ -145,7 +170,7 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         if (recount != null)
         {
             // New recounts follow current area order; retired snapshot items stay at the end.
-            var positions = area.Rules.OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id)
+            var positions = area.Rules.Where(r => !r.IsDeleted).OrderBy(r => r.SortOrder).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id)
                 .Select((rule, index) => (rule, index)).ToDictionary(x => (x.rule.ArticleId, x.rule.WarehouseId), x => x.index);
             var ordered = count.Lines.OrderBy(l => positions.GetValueOrDefault((l.ArticleId, l.WarehouseId), int.MaxValue))
                 .ThenBy(l => l.SortOrder).ToList();
@@ -171,9 +196,9 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
         var count = await Get(branch, id, true, ct);
         if (count.Status != "Draft") throw new InvalidOperationException("El conteo ya fue enviado.");
-        var line = count.Lines.SingleOrDefault(x => x.Id == lineId) ?? throw new InvalidOperationException("Articulo no encontrado en este conteo.");
+        var line = count.Lines.SingleOrDefault(x => x.Id == lineId && !x.IsDeleted) ?? throw new InvalidOperationException("Articulo no encontrado en este conteo.");
         if (line.CountedAt?.Ticks / 10 != dto.PreviousCountedAt?.Ticks / 10 && (line.Quantity != dto.Quantity || line.Notes != dto.Notes?.Trim()))
-            throw new InvalidOperationException("Otra persona actualizo este articulo. Cierra la ventana y actualiza el conteo antes de volver a contar.");
+            throw new InvalidOperationException("Otra persona actualizo este articulo. Descarta la entrada local y recarga el articulo antes de volver a contar.");
         var article = await db.InventoryArticles.AsNoTracking().SingleOrDefaultAsync(x => x.Id == line.ArticleId && x.BranchId == branch, ct);
         if (article == null || article.BaseUnitId != line.UnitId) throw new InvalidOperationException("La unidad del articulo cambio. Solicita revision al administrador.");
         // A note-only save must not move the comparison time or replace its stored balance.
@@ -191,7 +216,8 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
         await using var tx = await db.Database.BeginTransactionAsync(ct); await Lock(branch, ct);
         var count = await Get(branch, id, true, ct);
         if (count.Status != "Draft") { await tx.CommitAsync(ct); return Map(count, false); }
-        if (count.Lines.Count == 0 || count.Lines.Any(x => x.Quantity == null)) throw new InvalidOperationException("Cuenta todos los articulos. Ingresa cero cuando no haya existencias.");
+        var activeLines = count.Lines.Where(x => !x.IsDeleted).ToList();
+        if (activeLines.Count == 0 || activeLines.Any(x => x.Quantity == null)) throw new InvalidOperationException("Cuenta todos los articulos. Ingresa cero cuando no haya existencias.");
         count.Status = "Submitted"; count.SubmittedAt = DateTime.UtcNow;
         count.CounterUserId = user.UserId; count.CounterName = await ActorName(branch, ct);
         if (count.RecountOfId is { } priorId)
@@ -224,6 +250,6 @@ public class StaffInventoryCountService(GrimorioDbContext db, ICurrentUserContex
 
     private static StaffInventoryCountDto Map(StaffInventoryCount x, bool supervisor) => new(x.Id, x.AreaId, x.AreaName, x.BusinessDate,
         x.CounterName, x.Status, x.SubmittedAt, x.ReviewedAt, x.ReviewerName, x.ReviewNotes, x.RecountOfId,
-        x.Lines.OrderBy(l => l.SortOrder).ThenBy(l => l.WarehouseName).ThenBy(l => l.ArticleName).ThenBy(l => l.Id).Select(l => new InventoryCountLineDto(l.Id, l.ArticleId, l.ArticleName,
+        x.Lines.Where(l => !l.IsDeleted).OrderBy(l => l.SortOrder).ThenBy(l => l.WarehouseName).ThenBy(l => l.ArticleName).ThenBy(l => l.Id).Select(l => new InventoryCountLineDto(l.Id, l.ArticleId, l.ArticleName,
             l.WarehouseName, l.UnitSymbol, l.Quantity, supervisor ? l.ExpectedQuantity : null, supervisor ? l.Quantity - l.ExpectedQuantity : null, l.CountedAt, l.Notes)).ToList());
 }

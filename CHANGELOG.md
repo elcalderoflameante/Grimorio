@@ -6,6 +6,8 @@ El formato se basa en Keep a Changelog y Versionado Semantico.
 
 ## [Sin versionar]
 
+- Inventario Android 1.0.4+5 permite contar directamente en cada fila, con guardado al pasar al siguiente artículo, observaciones desplegables y recuperación de errores sin perder la entrada. Los borradores se sincronizan al reabrir para excluir artículos aún no exigibles sin eliminar observaciones; se mantienen los semanales atrasados hasta contarlos esa semana.
+
 ### Cambiado
 
 - Web pública rediseñada como «Experiencia cinematográfica»: negro cálido y dorado, fotografías reales optimizadas, categorías de parrilla/bebidas/postres y video de portada silenciado con pausa y respeto a movimiento reducido; portada compacta sin repetir el video en el contenido. Conserva recompensas, contacto y acceso ERP.

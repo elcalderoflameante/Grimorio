@@ -16,10 +16,10 @@ Hay un borrador activo por área. No se crea un documento independiente para cad
 ## Registrar cada cantidad
 
 1. Usa **Buscar artículo o bodega** para localizar el producto.
-2. Toca el artículo y lee **Cuenta en** y la unidad indicada.
-3. Introduce la cantidad física. Se admiten cero y cantidades positivas con hasta cuatro decimales; puedes escribir coma o punto decimal.
-4. Añade una novedad si corresponde, por ejemplo: **Una botella abierta pendiente de revisión**.
-5. Pulsa **Guardar cantidad** y espera la confirmación. El artículo aparece marcado y el progreso aumenta.
+2. Escribe directamente en **Cantidad**, dentro de la fila del artículo. Comprueba la bodega y la unidad que aparecen en esa fila; no se abre una ventana.
+3. Se admiten cero y cantidades positivas con hasta cuatro decimales, con coma o punto decimal.
+4. Pasa al siguiente artículo o pulsa **Siguiente/Hecho** en el teclado para guardar. También puedes usar el botón **Guardar cantidad** de la fila. Espera el estado **Guardado**; el progreso muestra cantidades confirmadas en el servidor.
+5. Si necesitas una novedad, pulsa **Observación**. El campo se despliega en la misma fila y se guarda junto con la cantidad.
 
 | Unidad base del artículo | Lo encontrado físicamente | Cantidad a registrar |
 | --- | --- | --- |
@@ -36,14 +36,14 @@ Puedes corregir una cantidad mientras el documento siga en borrador. Cada cantid
 
 Las cantidades confirmadas se guardan en el servidor. Puedes salir y continuar el borrador. Otra persona asignada puede continuarlo con su propio PIN; cada línea conserva su autor y el documento identifica al responsable del envío.
 
-Pulsa **Actualizar conteo** para recuperar cambios de otra persona. Si recibes un aviso de edición simultánea, anota tu cantidad, cierra la ventana, actualiza y comprueba el valor antes de repetirla.
+Pulsa **Actualizar conteo** para recuperar cambios de otra persona; primero se intentan guardar tus cambios. Si otra persona actualizó un artículo, anota tu cantidad si necesitas conservarla, pulsa **Descartar y recargar** en esa fila y comprueba el valor del servidor antes de repetirla.
 
-Si falla la conexión, la cantidad no confirmada permanece en el diálogo para reintentar. **No hay modo offline**: cerrar la app puede perder esa entrada todavía sin guardar.
+Si falla la conexión, la cantidad permanece en la fila con un aviso y **Reintentar guardado**. Buscar o desplazarse por la lista no descarta lo escrito. Al volver atrás se intentan guardar los cambios; si no es posible, la app permite seguir contando o **Salir sin guardar**. **No hay modo offline**: cerrar el proceso de la app puede perder entradas no confirmadas.
 
 ## Enviar para revisión
 
 1. Verifica que el progreso esté completo, por ejemplo **8 de 8 contados**.
-2. Pulsa **Enviar conteo** y confirma **Enviar**.
+2. Pulsa **Guardar y enviar**. Se guardan primero los cambios de todas las filas; solo después se permite confirmar **Enviar**.
 3. Espera **Conteo enviado para revisión**.
 
 Después del envío ya no puedes editar el documento. El área queda al día si no tiene otros pendientes. El envío no cambia las existencias, las reservas ni los movimientos.
@@ -54,5 +54,7 @@ La fecha se obtiene del servidor según la zona horaria de la sucursal; no del r
 
 - **Diaria:** el artículo vuelve a quedar pendiente en una fecha nueva, después de completar el conteo correspondiente.
 - **Semanal:** queda pendiente desde el día configurado hasta contarlo esa semana, de lunes a domingo. No se acumulan automáticamente las semanas anteriores.
+
+Los artículos semanales cuyo día aún no ha llegado no se incluyen en el conteo rutinario. Si cambiaste una frecuencia con un borrador abierto, al volver a **Continuar conteo** se retiran únicamente las filas sin cantidad ni observación que ya no correspondan a esa fecha. Las cantidades y notas ya registradas se conservan.
 
 Si administración solicita otro conteo, verás **Realizar reconteo**. Se genera un documento nuevo enlazado con el original, no se modifica el ya enviado.

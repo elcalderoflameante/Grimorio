@@ -16,11 +16,11 @@ Todavía falta alguna cantidad. Usa el progreso y revisa artículos pendientes. 
 
 ## Falla Internet al guardar
 
-La cantidad permanece en el diálogo para reintentar, pero no está confirmada en el servidor. Recupera la conexión y pulsa **Guardar cantidad**. No cierres la app confiando en que esa entrada quedó guardada: no tiene captura offline.
+La cantidad permanece en la fila para reintentar, pero no está confirmada en el servidor. Recupera la conexión y pulsa **Reintentar guardado** o **Guardar cantidad**. No cierres el proceso de la app confiando en que esa entrada quedó guardada: no tiene captura offline.
 
 ## Otra persona actualizó el artículo
 
-Hay un borrador compartido y el servidor evita sobrescribir una edición más reciente. Anota tu observación, cierra el diálogo, pulsa **Actualizar conteo** y compara antes de volver a guardar.
+Hay un borrador compartido y el servidor evita sobrescribir una edición más reciente. Anota tu cantidad si necesitas conservarla, pulsa **Descartar y recargar** en la fila y compara el dato recuperado antes de volver a guardar.
 
 ## Tu sesión venció
 

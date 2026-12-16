@@ -44,6 +44,20 @@ PIN/token ni cantidades sin confirmar. No existe captura offline.
 
 ## Verificación
 
+Desde `1.0.4+5`, `CountPage` y `CountLineEntry` viven en `lib/features/counting`.
+Las cantidades se editan en la lista y se guardan al abandonar la fila, con
+Siguiente/Hecho o explícitamente. Cada fila serializa sus propios guardados y
+fusiona únicamente su respuesta para conservar otras entradas en curso.
+Filtrar o desplazar no destruye controladores. El envío guarda primero todas
+las filas; salir exige guardar o descartar explícitamente si hubo un error.
+
+El servidor sigue filtrando por fecha/frecuencia. Los semanales atrasados
+permanecen pendientes dentro de la semana. Al reabrir un borrador se retiran
+solo filas intactas que ya no son exigibles según su fecha y configuración.
+Se preservan cantidades (incluido cero), notas y reconteos explícitos. Los
+borradores vacíos intactos pueden reconstruirse en la fecha siguiente elegible.
+No requiere migración ni cambia existencias, reservas o movimientos.
+
 Desde la raíz, sin conexión de producción:
 
 ```powershell

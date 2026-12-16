@@ -201,11 +201,10 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await capture(tester, key, 'count-small');
-      await tester.tap(find.text(articleName));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).at(1), '2,5');
+      await tester.enterText(find.byKey(const ValueKey('quantity-a')), '2,5');
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.byType(AlertDialog), findsNothing);
       await capture(tester, key, 'quantity-small');
     },
   );
