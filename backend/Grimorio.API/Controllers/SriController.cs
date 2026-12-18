@@ -22,6 +22,28 @@ public class SriController : ControllerBase
         _http = http;
     }
 
+    [Authorize(Roles = AppConstants.Roles.Admin)]
+    [HttpGet("documentos/{id:guid}/anulacion")]
+    public async Task<IActionResult> PreviewAnnulment(Guid id, CancellationToken ct)
+    {
+        if (!TryGetBranchId(out var branch) || !TryGetUserId(out var actor)) return Unauthorized();
+        try { return Ok(await _mediator.Send(new GetInvoiceAnnulmentPreviewQuery { BranchId = branch, ActorUserId = actor, DocumentId = id }, ct)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [Authorize(Roles = AppConstants.Roles.Admin)]
+    [HttpPost("documentos/{id:guid}/anulacion")]
+    public async Task<IActionResult> RegisterAnnulment(Guid id, [FromBody] RegisterInvoiceAnnulmentDto data, CancellationToken ct)
+    {
+        if (!TryGetBranchId(out var branch) || !TryGetUserId(out var actor)) return Unauthorized();
+        try { return Ok(await _mediator.Send(new RegisterInvoiceAnnulmentCommand { BranchId = branch, ActorUserId = actor, DocumentId = id, Data = data }, ct)); }
+        catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     // ── Configuración del emisor ──────────────────────────────────────────────
 
     [Authorize(Policy = "Billing.Sri.View")]

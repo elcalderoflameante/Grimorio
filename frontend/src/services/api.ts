@@ -945,6 +945,10 @@ export const taxApi = {
 };
 
 export const sriApi = {
+  previewAnnulment: (id: string) =>
+    apiClient.get<import('../types').InvoiceAnnulmentPreview>(`/sri/documentos/${id}/anulacion`),
+  registerAnnulment: (id: string, dto: { requestId: string; sriAnnulmentConfirmed: boolean; reason: string; sriReference: string }) =>
+    apiClient.post<import('../types').InvoiceAnnulmentAudit>(`/sri/documentos/${id}/anulacion`, dto),
   convertSaleNote: (paymentId: string, dto: { customerId: string; reason: string }): Promise<AxiosResponse<ElectronicDocumentDto>> =>
     apiClient.post(`/sri/documentos/facturar-nota/${paymentId}`, dto),
   getConfig: (): Promise<AxiosResponse<BranchTaxConfigDto>> =>

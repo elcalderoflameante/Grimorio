@@ -2518,6 +2518,7 @@ export interface SriCertificateStatusDto {
 }
 
 export interface ElectronicDocumentDto {
+  annulment?: InvoiceAnnulmentAudit;
   id: string;
   orderPaymentId: string;
   orderId: string;
@@ -2550,6 +2551,23 @@ export interface ElectronicDocumentDto {
   emailSentAt?: string;
   emailErrorMessage?: string;
   emailRetryCount: number;
+}
+
+export interface InvoiceAnnulmentPreview {
+  amount: number;
+  cashSessionId: string;
+  cashRegisterName: string;
+  stockMovementCount: number;
+  methods: { name: string; amount: number }[];
+}
+
+export interface InvoiceAnnulmentAudit extends InvoiceAnnulmentPreview {
+  requestId: string;
+  annulledAt: string;
+  actorUserId: string;
+  actorName: string;
+  reason: string;
+  sriReference: string;
 }
 
 export interface GenerateElectronicInvoiceDto {

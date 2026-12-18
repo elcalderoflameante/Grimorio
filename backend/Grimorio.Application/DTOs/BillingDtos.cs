@@ -64,6 +64,7 @@ public class ElectronicDocumentBytesDto
 
 public class ElectronicDocumentDto
 {
+    public InvoiceAnnulmentAuditDto? Annulment { get; set; }
     public Guid Id { get; set; }
     public Guid OrderPaymentId { get; set; }
     public Guid OrderId { get; set; }

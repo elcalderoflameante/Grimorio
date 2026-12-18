@@ -30,6 +30,7 @@ public class TablesMapRefreshBehavior<TRequest, TResponse>(
             RecalculateOrderPromotionsCommand r when response is OrderDto { TableId: not null } => r.BranchId,
             TransferOrderTableCommand r => r.BranchId,
             PayOrderCommand r => r.BranchId,
+            RegisterInvoiceAnnulmentCommand r => r.BranchId,
             PublicCreateDraftOrderCommand when response is PublicDraftOrderResultDto { IsNew: true } draft => draft.Notification.BranchId,
             CreateRestaurantTableCommand or UpdateRestaurantTableCommand when response is RestaurantTableDto table => table.BranchId,
             DeleteRestaurantTableCommand when response is true => TokenBranch(),

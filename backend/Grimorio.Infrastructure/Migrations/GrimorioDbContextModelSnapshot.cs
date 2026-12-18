@@ -938,6 +938,12 @@ namespace Grimorio.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasDefaultValueSql("gen_random_uuid()");
 
+                    b.Property<Guid?>("AnnulmentRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AnnulmentAuditJson")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("BranchId")
                         .HasColumnType("uuid");
 
@@ -1094,6 +1100,10 @@ namespace Grimorio.Infrastructure.Migrations
                     b.HasIndex("BranchId", "Status");
 
                     b.HasIndex("Status", "ProcessingStartedAt");
+
+                    b.HasIndex("BranchId", "AnnulmentRequestId")
+                        .IsUnique()
+                        .HasFilter("\"AnnulmentRequestId\" IS NOT NULL");
 
                     b.ToTable("ElectronicDocuments", "billing");
                 });

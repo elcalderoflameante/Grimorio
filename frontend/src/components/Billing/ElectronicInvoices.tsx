@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { App as AntApp, Table, Tag, Space, Typography, Button, DatePicker, Select, Tooltip, Modal, Descriptions, Alert, Spin, Form, Switch, Input } from 'antd';
 import { ReloadOutlined, FilePdfOutlined, FileTextOutlined,
-  RedoOutlined, ThunderboltOutlined, CodeOutlined, MailOutlined } from '@ant-design/icons';
+  RedoOutlined, ThunderboltOutlined, CodeOutlined, MailOutlined, StopOutlined } from '@ant-design/icons';
+import InvoiceAnnulmentModal from './InvoiceAnnulmentModal';
 import type { ElectronicDocumentDto, GenerateElectronicInvoiceDto } from '../../types';
 import { sriApi } from '../../services/api';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -89,6 +90,14 @@ function DocDetail({ doc }: { doc: ElectronicDocumentDto }) {
       <Descriptions.Item label="Subtotal sin IVA">{fmt(doc.totalSinImpuestos)}</Descriptions.Item>
       <Descriptions.Item label="IVA">{fmt(doc.totalIva)}</Descriptions.Item>
       <Descriptions.Item label="Total">{fmt(doc.importeTotal)}</Descriptions.Item>
+      {doc.annulment && <>
+        <Descriptions.Item label="Anulada por">{doc.annulment.actorName}</Descriptions.Item>
+        <Descriptions.Item label="Fecha de anulacion">{dayjs(doc.annulment.annulledAt).format('DD/MM/YYYY HH:mm:ss')}</Descriptions.Item>
+        <Descriptions.Item label="Motivo" span={2}>{doc.annulment.reason}</Descriptions.Item>
+        <Descriptions.Item label="Referencia SRI" span={2}>{doc.annulment.sriReference}</Descriptions.Item>
+        <Descriptions.Item label="Cobro revertido">{fmt(doc.annulment.amount)}</Descriptions.Item>
+        <Descriptions.Item label="Consumos restituidos">{doc.annulment.stockMovementCount}</Descriptions.Item>
+      </>}
       <Descriptions.Item label="Ambiente">
         <Tag color={doc.environment === '2' ? 'red' : 'orange'}>
           {doc.environment === '2' ? 'Producción' : 'Pruebas'}
@@ -122,7 +131,8 @@ function DocDetail({ doc }: { doc: ElectronicDocumentDto }) {
 export default function ElectronicInvoices() {
   const { message } = AntApp.useApp();
 
-  const { hasPermission } = useAuth();
+  const { hasPermission, userRoles } = useAuth();
+  const [annulmentDoc, setAnnulmentDoc] = useState<ElectronicDocumentDto | null>(null);
   const [docs, setDocs] = useState<ElectronicDocumentDto[]>([]);
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
@@ -219,7 +229,7 @@ export default function ElectronicInvoices() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <Title level={5} style={{ margin: 0 }}>Documentos electrónicos</Title>
         <Space wrap>
           <RangePicker
@@ -245,6 +255,7 @@ export default function ElectronicInvoices() {
         dataSource={docs}
         rowKey="id"
         loading={loading}
+        scroll={{ x: 1150 }}
         pagination={{ defaultPageSize: 25, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
         expandable={{ expandedRowRender: (r) => <DocDetail doc={r} /> }}
         columns={[
@@ -317,8 +328,14 @@ export default function ElectronicInvoices() {
             width: 140,
             render: (_: unknown, r: ElectronicDocumentDto) => (
               <Space size={4}>
+                {userRoles.includes('Administrador') && r.status === 'Authorized' && (
+                  <Tooltip title="Registrar anulacion realizada en el SRI">
+                    <Button size="small" danger icon={<StopOutlined />} aria-label="Registrar anulacion realizada en el SRI"
+                      onClick={() => setAnnulmentDoc(r)} />
+                  </Tooltip>
+                )}
                 {r.hasRide && (
-                  <Tooltip title="Descargar RIDE (PDF)">
+                  <Tooltip title={r.status === 'Cancelled' ? 'Descargar RIDE original (factura anulada)' : 'Descargar RIDE (PDF)'}>
                     <Button
                       size="small"
                       icon={<FilePdfOutlined />}
@@ -377,6 +394,8 @@ export default function ElectronicInvoices() {
         ]}
       />
 
+      {annulmentDoc && <InvoiceAnnulmentModal key={annulmentDoc.id} doc={annulmentDoc}
+        onClose={() => setAnnulmentDoc(null)} onSuccess={() => { setAnnulmentDoc(null); void load(); }} />}
       <Modal
         open={!!detailDoc}
         onCancel={() => setDetailDoc(null)}

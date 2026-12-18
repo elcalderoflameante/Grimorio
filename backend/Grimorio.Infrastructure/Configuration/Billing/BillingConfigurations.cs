@@ -104,6 +104,9 @@ public class ElectronicDocumentConfiguration : BaseEntityConfiguration<Electroni
     {
         base.Configure(builder);
         builder.ToTable("ElectronicDocuments", "billing");
+        builder.Property(x => x.AnnulmentAuditJson).HasColumnType("text");
+        builder.HasIndex(x => new { x.BranchId, x.AnnulmentRequestId }).IsUnique()
+            .HasFilter("\"AnnulmentRequestId\" IS NOT NULL");
 
         builder.Property(x => x.ClaveAcceso).IsRequired().HasMaxLength(49);
         builder.Property(x => x.NumeroFactura).IsRequired().HasMaxLength(17);

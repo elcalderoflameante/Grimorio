@@ -1613,6 +1613,7 @@ public class GenerateElectronicInvoiceHandler : IRequestHandler<GenerateElectron
 
     internal static ElectronicDocumentDto MapDoc(ElectronicDocument d) => new()
     {
+        Annulment = RegisterInvoiceAnnulmentHandler.ReadAudit(d),
         Id = d.Id, OrderPaymentId = d.OrderPaymentId,
         OrderId = d.OrderPayment?.OrderId ?? Guid.Empty,
         OrderNumber = d.OrderPayment?.Order?.Number ?? 0,
@@ -1663,6 +1664,7 @@ public class RetryElectronicInvoiceHandler : IRequestHandler<RetryElectronicInvo
         var claimed = await _db.ElectronicDocuments
             .Where(d => d.Id == req.DocumentId && d.BranchId == req.BranchId && !d.IsDeleted
                 && d.Status != ElectronicDocumentStatus.Authorized
+                && d.Status != ElectronicDocumentStatus.Cancelled
                 && (d.ProcessingStartedAt == null || d.ProcessingStartedAt <= staleProcessingBefore))
             .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.ProcessingStartedAt, processingStartedAt), ct);
         if (claimed == 0)
@@ -1843,6 +1845,27 @@ public class ResendElectronicInvoiceEmailHandler : IRequestHandler<ResendElectro
     }
 
     public async Task<ElectronicDocumentDto> Handle(ResendElectronicInvoiceEmailCommand req, CancellationToken ct)
+    {
+        var claim = DateTime.UtcNow;
+        var claimed = await _db.ElectronicDocuments
+            .Where(d => d.Id == req.DocumentId && d.BranchId == req.BranchId && !d.IsDeleted
+                && d.Status == ElectronicDocumentStatus.Authorized && d.ProcessingStartedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.ProcessingStartedAt, claim), ct);
+        if (claimed == 0)
+            throw new InvalidOperationException("La factura ya no esta autorizada o tiene otro proceso en curso. Actualiza la pantalla.");
+        try
+        {
+            return await SendClaimedAsync(req, ct);
+        }
+        finally
+        {
+            await _db.ElectronicDocuments.Where(d => d.Id == req.DocumentId && d.BranchId == req.BranchId
+                && d.ProcessingStartedAt == claim)
+                .ExecuteUpdateAsync(s => s.SetProperty(d => d.ProcessingStartedAt, (DateTime?)null), CancellationToken.None);
+        }
+    }
+
+    private async Task<ElectronicDocumentDto> SendClaimedAsync(ResendElectronicInvoiceEmailCommand req, CancellationToken ct)
     {
         var doc = await _db.ElectronicDocuments
             .Include(d => d.OrderPayment).ThenInclude(p => p!.Customer)

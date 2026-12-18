@@ -82,6 +82,8 @@ public enum ElectronicDocumentEmailStatus
 
 public class ElectronicDocument : BaseEntity
 {
+    public Guid? AnnulmentRequestId { get; set; }
+    public string? AnnulmentAuditJson { get; set; }
     public Guid OrderPaymentId { get; set; }
     public string ClaveAcceso { get; set; } = string.Empty;        // 49 dígitos
     public string NumeroFactura { get; set; } = string.Empty;      // 001-001-000000001

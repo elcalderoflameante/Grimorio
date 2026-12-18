@@ -925,7 +925,8 @@ public class GetElectronicDocumentsHandler : IRequestHandler<GetElectronicDocume
 
     public async Task<List<ElectronicDocumentDto>> Handle(GetElectronicDocumentsQuery req, CancellationToken ct)
     {
-        var query = _db.ElectronicDocuments
+        // Reversed payments remain available only through their retained fiscal document history.
+        var query = _db.ElectronicDocuments.IgnoreQueryFilters()
             .Include(d => d.OrderPayment).ThenInclude(p => p!.Order)
             .Where(d => d.BranchId == req.BranchId && !d.IsDeleted);
         if (req.FromUtc.HasValue) query = query.Where(d => d.CreatedAt >= req.FromUtc.Value);
@@ -943,6 +944,7 @@ public class GetElectronicDocumentsHandler : IRequestHandler<GetElectronicDocume
 
     private static ElectronicDocumentDto MapDoc(ElectronicDocument d) => new()
     {
+        Annulment = RegisterInvoiceAnnulmentHandler.ReadAudit(d),
         Id = d.Id, OrderPaymentId = d.OrderPaymentId,
         OrderId = d.OrderPayment?.OrderId ?? Guid.Empty,
         OrderNumber = d.OrderPayment?.Order?.Number ?? 0,
@@ -977,7 +979,7 @@ public class GetElectronicDocumentBytesHandler : IRequestHandler<GetElectronicDo
 
     public async Task<ElectronicDocumentBytesDto?> Handle(GetElectronicDocumentBytesQuery req, CancellationToken ct)
     {
-        var d = await _db.ElectronicDocuments
+        var d = await _db.ElectronicDocuments.IgnoreQueryFilters()
             .Include(x => x.OrderPayment).ThenInclude(p => p!.Order)
             .FirstOrDefaultAsync(x => x.Id == req.Id && x.BranchId == req.BranchId && !x.IsDeleted, ct);
         if (d == null) return null;
@@ -1000,11 +1002,13 @@ public class GetElectronicDocumentDetailHandler : IRequestHandler<GetElectronicD
 
     public async Task<ElectronicDocumentDto?> Handle(GetElectronicDocumentDetailQuery req, CancellationToken ct)
     {
-        var d = await _db.ElectronicDocuments
+        var d = await _db.ElectronicDocuments.IgnoreQueryFilters()
+            .Include(x => x.OrderPayment).ThenInclude(p => p!.Order)
             .FirstOrDefaultAsync(x => x.Id == req.Id && x.BranchId == req.BranchId && !x.IsDeleted, ct);
         if (d == null) return null;
         return new ElectronicDocumentDto
         {
+            Annulment = RegisterInvoiceAnnulmentHandler.ReadAudit(d),
             Id = d.Id, OrderPaymentId = d.OrderPaymentId,
             OrderId = d.OrderPayment?.OrderId ?? Guid.Empty,
             OrderNumber = d.OrderPayment?.Order?.Number ?? 0,
