@@ -36,6 +36,7 @@ if (args.Contains("--customer-sales-only")) { await CustomerSalesChecks.Run(); r
 if (args.Contains("--sales-history-only")) { await SalesHistoryChecks.Run(); return; }
 if (args.Contains("--expense-cancellation-only")) { await ExpenseCancellationChecks.Run(); return; }
 if (args.Contains("--invoice-annulment-only")) { await InvoiceAnnulmentChecks.Run(); return; }
+if (args.Contains("--menu-item-tax-only")) { await MenuItemTaxChecks.Run(); return; }
 
 var connection = Environment.GetEnvironmentVariable("CORRECTION_CHECKS_CONNECTION") ?? throw new Exception("Set CORRECTION_CHECKS_CONNECTION.");
 var destination = new NpgsqlConnectionStringBuilder(connection);

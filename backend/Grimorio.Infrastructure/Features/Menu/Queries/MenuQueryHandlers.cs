@@ -167,6 +167,7 @@ public class GetItemMenuDetalleHandler : IRequestHandler<GetMenuItemDetailQuery,
             .Include(x => x.ComboComponents.Where(c => !c.IsDeleted)).ThenInclude(c => c.ComponentItem)!.ThenInclude(c => c!.Station)
             .Include(x => x.Category)
             .Include(x => x.Station)
+            .Include(x => x.TaxRate)
             .Include(x => x.Recipe.Where(r => !r.IsDeleted))
                 .ThenInclude(r => r.Article)
             .Include(x => x.Recipe.Where(r => !r.IsDeleted))
