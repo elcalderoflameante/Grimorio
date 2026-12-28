@@ -1,8 +1,8 @@
 {
-  "versionCode": 34,
-  "versionName": "1.0.33",
+  "versionCode": 35,
+  "versionName": "1.0.34",
   "required": false,
   "apkUrl": "/downloads/grimorio-meseros.apk",
-  "sha256": "1f7f5be1c3935dc768919891eb73e33fbb8d76608270b4fef1bdfcc4ea5d53f9",
-  "message": "Nuevo menú Mi cuenta: cambia tu PIN de acceso desde Meseros verificando el PIN actual."
+  "sha256": "e7efc2972dc3cee03ad767039e7d05ccdab4ba927137a6c057df9422f57e4ac1",
+  "message": "Promociones más claras: tarjetas con colores, beneficio destacado y separación entre disponibles y no disponibles."
 }

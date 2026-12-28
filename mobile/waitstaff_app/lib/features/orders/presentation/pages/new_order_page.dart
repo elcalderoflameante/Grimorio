@@ -15,6 +15,7 @@ import '../../data/models/cart_promotion_pricing.dart';
 import '../../data/models/cart_catalog_validation.dart';
 import '../../data/models/pending_order_items_update.dart';
 import '../../data/services/order_api_service.dart';
+import '../widgets/promotions_list.dart';
 
 String _createIdempotencyKey() {
   final random = Random.secure();
@@ -842,53 +843,12 @@ class _NewOrderPageState extends ConsumerState<NewOrderPage>
   }
 
   Widget _buildPromotions() {
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-          child: Text(
-            'Promociones disponibles',
-            style: GoogleFonts.cinzel(
-              color: kGold,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        ..._promotions.map(
-          (promotion) => Card(
-            child: ListTile(
-              minTileHeight: 64,
-              title: Text(
-                promotion.name,
-                style: GoogleFonts.lato(
-                  color: kParchment,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: Text(
-                [
-                  promotion.valueLabel,
-                  if (!promotion.isCurrentlyActive) 'No disponible ahora',
-                  if (promotion.description?.trim().isNotEmpty == true)
-                    promotion.description!.trim(),
-                ].join(' · '),
-                style: GoogleFonts.lato(color: kParchmentDim),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: kGold),
-              enabled: promotion.isCurrentlyActive,
-              onTap: promotion.isCurrentlyActive
-                  ? () {
-                      if (!_canEditCart()) return;
-                      setState(() => _selectedPromotionId = promotion.id);
-                    }
-                  : null,
-            ),
-          ),
-        ),
-      ],
+    return PromotionsList(
+      promotions: _promotions,
+      onSelected: (promotion) {
+        if (!_canEditCart()) return;
+        setState(() => _selectedPromotionId = promotion.id);
+      },
     );
   }
 
