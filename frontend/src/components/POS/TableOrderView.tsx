@@ -5,6 +5,7 @@ import { App as AntApp, Alert, Badge, Button, Card, Checkbox, Col, Divider, Empt
 import { ArrowLeftOutlined, CheckCircleOutlined, DeleteOutlined, DollarOutlined, EditOutlined,
   MinusOutlined, PlusOutlined, PrinterOutlined, QuestionCircleOutlined, ReloadOutlined, SettingOutlined, SplitCellsOutlined, PercentageOutlined } from '@ant-design/icons';
 import AdminOrderItemCorrectionModal from './AdminOrderItemCorrectionModal';
+import './OrderEntryRow.css';
 import ChangeOrderTableButton from './ChangeOrderTableButton';
 import PrintOrderPrebillButton from './PrintOrderPrebillButton';
 import ClientPaymentTabs from './ClientPaymentTabs';
@@ -1192,6 +1193,7 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
           <Card
             size="small"
             title={<Text strong>Pedido #{order.number}</Text>}
+            className="pos-order-summary"
             extra={canUpdateOrders && payments.length === 0 && !order.paidAt && cart.length === 0
               && order.items.some(i => i.promotionId && i.status !== 'Cancelled') && (
               <Tooltip title="Recalcular promociones">
@@ -1309,44 +1311,51 @@ export default function TableOrderView({ orderId, table, branchId, onClose, onTa
                       const lineDiscount = calculateCartDiscount(line);
                       const lineTotal = Math.max(0, line.price * line.quantity - lineDiscount);
                       return (
-                        <div key={idx} style={{
-                          background: '#e6f4ff', borderRadius: 6, padding: '6px 8px', marginBottom: 6,
-                        }}>
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <Text style={{ flex: 1, minWidth: 0, fontSize: 13, overflowWrap: 'anywhere' }}>{line.name}</Text>
-                            <Button size="small" icon={<MinusOutlined />} onClick={() => updateCartQty(idx, line.quantity - 1)} />
-                            <Text style={{ minWidth: 20, textAlign: 'center' }}>{line.quantity}</Text>
-                            <Button size="small" icon={<PlusOutlined />} onClick={() => updateCartQty(idx, line.quantity + 1)} />
-                            <Text strong style={{ minWidth: 52, textAlign: 'right', fontSize: 13 }}>
-                              ${lineTotal.toFixed(2)}
-                            </Text>
-                            <Button size="small" type="text" danger icon={<DeleteOutlined />}
-                              onClick={() => updateCartQty(idx, 0)} />
+                        <div key={idx} className="pos-order-entry pos-order-entry--new">
+                          <div className="pos-order-entry__quantity">
+                            <Button size="small" icon={<MinusOutlined />} aria-label={`Disminuir cantidad de ${line.name}`}
+                              onClick={() => updateCartQty(idx, line.quantity - 1)} />
+                            <Text className="pos-order-entry__quantity-value">{line.quantity}</Text>
+                            <Button size="small" icon={<PlusOutlined />} aria-label={`Aumentar cantidad de ${line.name}`}
+                              onClick={() => updateCartQty(idx, line.quantity + 1)} />
                           </div>
-                          {modifierLabel && <Tag color="blue" style={{ fontSize: 11, marginTop: 4 }}>{modifierLabel}</Tag>}
-                          {linePromotions.length > 0 && (
-                            <Select
-                              size="small"
-                              allowClear
-                              placeholder="Promoción"
-                              value={line.promotionId}
-                              options={linePromotions.map(promo => ({ label: promo.name, value: promo.id }))}
-                              onChange={promotionId => setCart(prev => prev.map((current, currentIdx) =>
-                                currentIdx === idx ? { ...current, promotionId } : current))}
-                              style={{ width: '100%', marginTop: 4 }}
-                            />
+                          <Text className="pos-order-entry__name">{line.name}</Text>
+                          <Text strong className="pos-order-entry__amount">${lineTotal.toFixed(2)}</Text>
+                          <div className="pos-order-entry__actions">
+                            <Tooltip title={line.notes ? 'Editar observacion' : 'Agregar observacion'}>
+                              <Button size="small" type="text" icon={<EditOutlined />} aria-label={`Observacion de ${line.name}`}
+                                onClick={() => setObsModal({ idx, obs: line.notes ?? '' })} />
+                            </Tooltip>
+                            <Tooltip title="Quitar plato">
+                              <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label={`Quitar ${line.name}`}
+                                onClick={() => updateCartQty(idx, 0)} />
+                            </Tooltip>
+                          </div>
+                          {(modifierLabel || linePromotions.length > 0 || lineDiscount > 0) && (
+                            <div className="pos-order-entry__details">
+                              {modifierLabel && <Tag color="blue">{modifierLabel}</Tag>}
+                              {lineDiscount > 0 && <Tag color="magenta">Desc. ${lineDiscount.toFixed(2)}</Tag>}
+                              {linePromotions.length > 0 && (
+                                <Select
+                                  size="small"
+                                  allowClear
+                                  placeholder="Promoción"
+                                  value={line.promotionId}
+                                  options={linePromotions.map(promo => ({ label: promo.name, value: promo.id }))}
+                                  onChange={promotionId => setCart(prev => prev.map((current, currentIdx) =>
+                                    currentIdx === idx ? { ...current, promotionId } : current))}
+                                />
+                              )}
+                            </div>
                           )}
-                          {lineDiscount > 0 && (
-                            <Tag color="magenta" style={{ fontSize: 11, marginTop: 4 }}>
-                              Desc. ${lineDiscount.toFixed(2)}
-                            </Tag>
+                          {line.notes && (
+                            <Button
+                              type="link" size="small" className="pos-order-entry__notes"
+                              onClick={() => setObsModal({ idx, obs: line.notes ?? '' })}
+                            >
+                              Obs: {line.notes}
+                            </Button>
                           )}
-                          <Button
-                            type="link" size="small" style={{ padding: 0, fontSize: 11, display: 'block', marginTop: 2 }}
-                            onClick={() => setObsModal({ idx, obs: line.notes ?? '' })}
-                          >
-                            {line.notes ? `Obs: ${line.notes}` : '+ observación'}
-                          </Button>
                         </div>
                       );
                     })}

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { App as AntApp, Button, Card, Col, Divider, Empty, InputNumber, Modal,
   Row, Space, Spin, Tag, Typography, Input, Badge, Alert, Tooltip, Select, Popconfirm } from 'antd';
 import { ArrowLeftOutlined, CheckOutlined,
-  DeleteOutlined, MinusOutlined, PlusOutlined, SendOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons';
+  DeleteOutlined, EditOutlined, MinusOutlined, PlusOutlined, SendOutlined, QuestionCircleOutlined, StopOutlined } from '@ant-design/icons';
+import './OrderEntryRow.css';
 import { menuApi, posApi } from '../../services/api';
 import type {
   MenuCategoryDto, CreateOrderItemDto, MenuItemDto,
@@ -671,7 +672,7 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
 
         {/* Resumen pedido */}
         <Col xs={24} md={10}>
-          <div style={{ background: '#fafafa', borderRadius: 8, padding: 12, height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <div className="pos-order-summary" style={{ background: '#fafafa', borderRadius: 8, padding: 12, height: '100%', display: 'flex', flexDirection: 'column' }}>
             <Text strong style={{ marginBottom: 8, display: 'block' }}>Pedido</Text>
 
             {lines.length === 0 ? (
@@ -685,69 +686,58 @@ export default function TakeOrder({ table, orderType, existingOrder, directSale 
                   const lineDiscount = calculateLineDiscount(line);
                   const lineTotal = Math.max(0, line.price * line.quantity - lineDiscount);
                   return (
-                    <div key={`${line.menuItemId}-${idx}`} style={{ padding: '6px 0', borderBottom: '1px solid #f0f0f0' }}>
-                      <div style={{ width: '100%' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <Text style={{ fontSize: 13, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{line.name}</Text>
-                          <Button type="text" size="small" danger icon={<DeleteOutlined />} onClick={() => removeLine(idx)} />
+                    <div key={`${line.menuItemId}-${idx}`} className="pos-order-entry">
+                      <div className="pos-order-entry__quantity">
+                        <Button size="small" icon={<MinusOutlined />} aria-label={`Disminuir cantidad de ${line.name}`}
+                          onClick={() => changeQuantity(idx, line.quantity - 1)} />
+                        <InputNumber size="small" min={1} max={capacity ?? undefined} value={line.quantity}
+                          aria-label={`Cantidad de ${line.name}`} onChange={v => changeQuantity(idx, v ?? 1)} />
+                        <Button size="small" icon={<PlusOutlined />} aria-label={`Aumentar cantidad de ${line.name}`}
+                          disabled={capacity !== null && line.quantity >= capacity}
+                          onClick={() => changeQuantity(idx, line.quantity + 1)} />
+                      </div>
+                      <Text className="pos-order-entry__name">{line.name}</Text>
+                      <Text className="pos-order-entry__amount">${lineTotal.toFixed(2)}</Text>
+                      <div className="pos-order-entry__actions">
+                        <Tooltip title={line.notes ? 'Editar observacion' : 'Agregar observacion'}>
+                          <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Observacion de ${line.name}`}
+                            onClick={() => setObsModal({ idx, obs: line.notes ?? '' })} />
+                        </Tooltip>
+                        <Tooltip title="Quitar plato">
+                          <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label={`Quitar ${line.name}`}
+                            onClick={() => removeLine(idx)} />
+                        </Tooltip>
+                      </div>
+                      {(modifierLabel || linePromotions.length > 0 || lineDiscount > 0) && (
+                        <div className="pos-order-entry__details">
+                          {modifierLabel && <Tag color="blue">{modifierLabel}</Tag>}
+                          {lineDiscount > 0 && <Tag color="magenta">Desc. ${lineDiscount.toFixed(2)}</Tag>}
+                          {linePromotions.length > 0 && (
+                            <Select
+                              size="small"
+                              allowClear
+                              placeholder="Promoción"
+                              value={line.promotionId}
+                              options={linePromotions.map(promo => ({
+                                label: promo.name,
+                                value: promo.id,
+                              }))}
+                              onChange={promotionId => setLines(prev => prev.map((current, currentIdx) =>
+                                currentIdx === idx ? { ...current, promotionId } : current))}
+                            />
+                          )}
                         </div>
-                        {modifierLabel && (
-                          <Tag color="blue" style={{ fontSize: 11, marginTop: 2 }}>{modifierLabel}</Tag>
-                        )}
-                        {capacity !== null && (
-                          <Tag color={line.quantity > capacity ? 'red' : 'green'} style={{ fontSize: 11, marginTop: 2 }}>
-                            Stock: {Math.floor(capacity)}
-                          </Tag>
-                        )}
-                        {linePromotions.length > 0 && (
-                          <Select
-                            size="small"
-                            allowClear
-                            placeholder="Promoción"
-                            value={line.promotionId}
-                            options={linePromotions.map(promo => ({
-                              label: promo.name,
-                              value: promo.id,
-                            }))}
-                            onChange={promotionId => setLines(prev => prev.map((current, currentIdx) =>
-                              currentIdx === idx ? { ...current, promotionId } : current))}
-                            style={{ width: '100%', marginTop: 4 }}
-                          />
-                        )}
-                        {lineDiscount > 0 && (
-                          <Tag color="magenta" style={{ fontSize: 11, marginTop: 4 }}>
-                            Desc. ${lineDiscount.toFixed(2)}
-                          </Tag>
-                        )}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                          <Button size="small" icon={<MinusOutlined />} onClick={() => changeQuantity(idx, line.quantity - 1)} />
-                          <InputNumber
-                            size="small"
-                            min={1}
-                            max={capacity ?? undefined}
-                            value={line.quantity}
-                            onChange={v => changeQuantity(idx, v ?? 1)}
-                            style={{ width: 50 }}
-                          />
-                          <Button
-                            size="small"
-                            icon={<PlusOutlined />}
-                            disabled={capacity !== null && line.quantity >= capacity}
-                            onClick={() => changeQuantity(idx, line.quantity + 1)}
-                          />
-                          <Text type="secondary" style={{ fontSize: 12, marginLeft: 'auto' }}>
-                            ${lineTotal.toFixed(2)}
-                          </Text>
-                        </div>
+                      )}
+                      {line.notes && (
                         <Button
                           type="link"
                           size="small"
-                          style={{ padding: 0, fontSize: 11 }}
+                          className="pos-order-entry__notes"
                           onClick={() => setObsModal({ idx, obs: line.notes ?? '' })}
                         >
-                          {line.notes ? `Obs: ${line.notes}` : '+ observación'}
+                          Obs: {line.notes}
                         </Button>
-                      </div>
+                      )}
                     </div>
                   );
                 })}
