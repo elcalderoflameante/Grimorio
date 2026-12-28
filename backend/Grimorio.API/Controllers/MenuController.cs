@@ -158,17 +158,22 @@ public class MenuController : ControllerBase
     public async Task<IActionResult> CreateItem([FromBody] CreateMenuItemDto dto)
     {
         if (!TryGetBranchId(out var branchId)) return Unauthorized();
-        var result = await _mediator.Send(new CreateMenuItemCommand
+        try
         {
-            IsCombo = dto.IsCombo, ComboComponents = dto.ComboComponents,
-            BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
-            Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
-            InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
-            DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
-            SaleVisibility = dto.SaleVisibility,
-            StationId = dto.StationId, TaxRateId = dto.TaxRateId,
-        });
-        return Ok(result);
+            var result = await _mediator.Send(new CreateMenuItemCommand
+            {
+                IsCombo = dto.IsCombo, ComboComponents = dto.ComboComponents,
+                BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
+                Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
+                InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
+                DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
+                SaleVisibility = dto.SaleVisibility,
+                StationId = dto.StationId, TaxRateId = dto.TaxRateId,
+            });
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     [Authorize(Policy = "Menu.Items.Manage")]
@@ -176,18 +181,23 @@ public class MenuController : ControllerBase
     public async Task<IActionResult> UpdateItem(Guid id, [FromBody] UpdateMenuItemDto dto)
     {
         if (!TryGetBranchId(out var branchId)) return Unauthorized();
-        var result = await _mediator.Send(new UpdateMenuItemCommand
+        try
         {
-            IsCombo = dto.IsCombo, ComboComponents = dto.ComboComponents,
-            Id = id, BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
-            Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
-            InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
-            DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
-            IsActive = dto.IsActive, AvailableForSale = dto.AvailableForSale,
-            SaleVisibility = dto.SaleVisibility,
-            StationId = dto.StationId, TaxRateId = dto.TaxRateId,
-        });
-        return Ok(result);
+            var result = await _mediator.Send(new UpdateMenuItemCommand
+            {
+                IsCombo = dto.IsCombo, ComboComponents = dto.ComboComponents,
+                Id = id, BranchId = branchId, MenuCategoryId = dto.MenuCategoryId,
+                Name = dto.Name, GeneralName = dto.GeneralName, Description = dto.Description,
+                InternalCode = dto.InternalCode, ImageUrl = dto.ImageUrl, Price = dto.Price,
+                DisplayOrder = dto.DisplayOrder, ShowOnWebsite = dto.ShowOnWebsite,
+                IsActive = dto.IsActive, AvailableForSale = dto.AvailableForSale,
+                SaleVisibility = dto.SaleVisibility,
+                StationId = dto.StationId, TaxRateId = dto.TaxRateId,
+            });
+            return Ok(result);
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     [Authorize(Policy = "Menu.Items.Manage")]
@@ -273,8 +283,13 @@ public class MenuController : ControllerBase
     public async Task<IActionResult> DeleteItem(Guid id)
     {
         if (!TryGetBranchId(out var branchId)) return Unauthorized();
-        await _mediator.Send(new DeleteMenuItemCommand { Id = id, BranchId = branchId });
-        return NoContent();
+        try
+        {
+            await _mediator.Send(new DeleteMenuItemCommand { Id = id, BranchId = branchId });
+            return NoContent();
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     // â”€â”€ Recipe â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

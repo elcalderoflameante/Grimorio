@@ -189,8 +189,9 @@ public class DeleteItemMenuHandler : IRequestHandler<DeleteMenuItemCommand, bool
             throw new InvalidOperationException("Este plato forma parte de un combo. Retiralo de sus componentes antes de eliminarlo.");
         var item = await _db.MenuItems.FirstOrDefaultAsync(x => x.Id == req.Id && x.BranchId == req.BranchId, ct)
             ?? throw new KeyNotFoundException("Item no encontrado");
-        if (item.IsCombo && await _db.OrderItems.AnyAsync(x => x.MenuItemId == item.Id, ct))
-            throw new InvalidOperationException("El combo ya tiene pedidos. Desactivalo para conservar sus referencias e historial.");
+        if (await _db.OrderItems.IgnoreQueryFilters().AnyAsync(x => x.BranchId == req.BranchId && x.MenuItemId == item.Id, ct)
+            || await _db.OrderItemPreparationTasks.IgnoreQueryFilters().AnyAsync(x => x.BranchId == req.BranchId && x.ComponentItemId == item.Id, ct))
+            throw new InvalidOperationException("Este item ya tiene pedidos o ventas. Desactivalo para conservar sus referencias e historial.");
         item.IsDeleted = true;
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

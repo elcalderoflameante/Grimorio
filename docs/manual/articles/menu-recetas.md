@@ -20,6 +20,21 @@ en la base y otra vez en una opción si no deseas descontarlo dos veces.
 **Cantidad según** permite relacionar consumos con una selección de tamaño;
 no es una conversión automática entre unidades incompatibles.
 
+## Activos e historial
+
+La lista de items muestra solo los activos al abrirla. Activa **Mostrar inactivos**
+para incluir tambien los desactivados y poder consultarlos o reactivarlos.
+Desactivar no borra pedidos, cobros ni ventas anteriores: esos registros siguen
+disponibles en el historial de ventas y su rentabilidad.
+
+Un item que tenga pedidos, ventas o tareas historicas como componente de un combo
+no se puede eliminar; debe desactivarse. La proteccion tambien considera registros
+historicos con baja logica. Los items sin uso ni referencias de otros combos
+pueden eliminarse con confirmacion.
+
+La rentabilidad del catalogo describe la oferta actual y mantiene sus propios
+filtros; no debe confundirse con el reporte historico de ventas.
+
 ## Combos
 
 Selecciona componentes y fija sus opciones o deja **Cliente elige** cuando

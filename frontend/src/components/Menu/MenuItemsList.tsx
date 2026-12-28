@@ -19,7 +19,6 @@ interface ItemFilters {
   search?: string;
   categoryId?: string;
   stationId?: string;
-  isActive?: boolean;
   availableForSale?: boolean;
   saleVisibility?: MenuItemSaleVisibility;
 }
@@ -38,6 +37,7 @@ export default function MenuItemsList({ rewardCatalog = false }: { rewardCatalog
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [filters, setFilters] = useState<ItemFilters>({});
+  const [showInactive, setShowInactive] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [modal, setModal] = useState(false);
@@ -73,11 +73,11 @@ export default function MenuItemsList({ rewardCatalog = false }: { rewardCatalog
         && (!filters.stationId || (filters.stationId === '__none__'
           ? !item.stationId && !item.isCombo
           : item.stationId === filters.stationId || item.comboComponents?.some(c => c.stationId === filters.stationId)))
-        && (filters.isActive === undefined || item.isActive === filters.isActive)
+        && (showInactive || item.isActive)
         && (filters.availableForSale === undefined || item.availableForSale === filters.availableForSale)
         && (!filters.saleVisibility || item.saleVisibility === filters.saleVisibility);
     });
-  }, [items, filters, rewardCatalog]);
+  }, [items, filters, rewardCatalog, showInactive]);
 
   const priceBreakdown = useMemo(() => {
     if (!formPrice || formPrice <= 0) return null;
@@ -296,15 +296,13 @@ export default function MenuItemsList({ rewardCatalog = false }: { rewardCatalog
           onChange={stationId => updateFilters({ stationId })}
           style={{ width: 200 }}
         />
-        <Select
-          aria-label="Filtrar por estado"
-          placeholder="Estado"
-          allowClear
-          options={[{ label: 'Activos', value: true }, { label: 'Inactivos', value: false }]}
-          value={filters.isActive}
-          onChange={isActive => updateFilters({ isActive })}
-          style={{ width: 140 }}
-        />
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <Switch aria-label="Mostrar inactivos" checked={showInactive} onChange={checked => {
+            setShowInactive(checked);
+            setPage(1);
+          }} />
+          Mostrar inactivos
+        </label>
         <Select
           aria-label="Filtrar por disponibilidad"
           placeholder="Disponibilidad"

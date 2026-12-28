@@ -17,6 +17,13 @@ internal static class ComboPreparation
         IReadOnlyCollection<OrderItem> orderItems, CancellationToken ct)
     {
         var ids = orderItems.Select(x => x.MenuItemId).Distinct().ToList();
+        if (ids.Count == 0) return;
+        if (db.Database.CurrentTransaction == null)
+            throw new InvalidOperationException("Registrar platos requiere una transaccion activa.");
+        // Share the catalog deletion lock until new order references are persisted.
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtext({branchId.ToString()}), 7301)", ct);
+        if (await db.MenuItems.AsNoTracking().CountAsync(x => x.BranchId == branchId && ids.Contains(x.Id), ct) != ids.Count)
+            throw new InvalidOperationException("Un plato ya no esta disponible en el catalogo. Actualiza el pedido antes de guardar.");
         var comboIds = await db.MenuItems.Where(x => x.BranchId == branchId && ids.Contains(x.Id) && x.IsCombo)
             .Select(x => x.Id).ToListAsync(ct);
         if (comboIds.Count == 0) return;
