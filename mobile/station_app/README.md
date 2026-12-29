@@ -128,6 +128,29 @@ Despues de desplegar el frontend, la APK queda disponible en:
 https://erp.elcalderoflameante.com/downloads/grimorio-estaciones.apk
 ```
 
+## Combos en el monitor
+
+Los componentes se agrupan por la linea de combo del pedido, con el nombre y la
+cantidad del combo como encabezado. Una etiqueta identifica la promocion aplicada;
+el detalle muestra los componentes indentados, sus opciones y observaciones.
+Dos lineas distintas del mismo combo no se mezclan.
+
+Cada componente conserva su estado y consulta de receta. El encabezado es solo
+informativo y no cambia todos los platos a la vez. El contador de listos corresponde
+a los componentes visibles en las estaciones seleccionadas, no a otras estaciones.
+Los componentes listos bajan dentro de su combo; los grupos completos pasan debajo
+de los activos. El historial mantiene la misma agrupacion.
+
+El API y los eventos `kitchen:new-items` incluyen `comboOrderItemId`, `comboName`,
+`comboQuantity`, `componentName` y `promotionName`. Se conserva `itemName` para los
+clientes anteriores. Si esos campos no existen, la app conserva la vista plana,
+sin deducir relaciones a partir de nombres. No hay migraciones; desplegar el backend
+actualizado antes de distribuir una APK con el arbol de combos.
+
+Las pruebas de agrupacion, reconexion, acciones individuales e historial estan en
+`test/combo_grouping_test.dart`; las de contrato y flujo por estaciones, en
+`backend/tests/ComboWorkflow.Checks` (solo base temporal aislada).
+
 ## Consulta de recetas
 
 Disponible desde Grimorio KDS `1.0.20+21`.
@@ -162,6 +185,11 @@ Las comprobaciones de datos, componentes y aislamiento de sucursal estan en
 `backend/tests/KitchenRecipe.Checks`.
 
 ## Actualizaciones
+
+Grimorio KDS `1.0.23+24` agrupa los combos en arbol en la cola y en el historial.
+Cada componente conserva su estado, opciones, observaciones y receta. Desplegar
+primero el backend con los campos de agrupacion y despues el frontend con la APK
+y el manifiesto actualizados. No requiere migraciones.
 
 Grimorio KDS `1.0.22+23` incorpora un reloj `HH:mm` en la barra superior, antes
 del control de voz. Usa la hora local del dispositivo y se reajusta al volver a

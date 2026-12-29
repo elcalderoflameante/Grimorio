@@ -524,6 +524,9 @@ public class GetItemsByStationQueryHandler : IRequestHandler<GetItemsByStationQu
         var tasks = await query.AsSplitQuery().ToListAsync(ct);
         return tasks.Select(t => new StationItemDto
         {
+            ComboOrderItemId = t.OrderItemId, ComboName = t.ComboName, ComboQuantity = t.OrderItem!.Quantity,
+            ComponentName = MenuItemNames.Format(t.ComponentName, t.ComponentItem?.GeneralName),
+            PromotionName = t.OrderItem.PromotionName,
             OrderItemId = t.Id, OrderId = t.OrderItem!.OrderId, OrderNumber = t.OrderItem.Order!.Number,
             OrderType = t.OrderItem.Order.Type.ToString(), TableCode = t.OrderItem.Order.Table?.Code,
             CustomerName = t.OrderItem.Order.CustomerName, OrderNotes = t.OrderItem.Order.Notes,
@@ -538,6 +541,7 @@ public class GetItemsByStationQueryHandler : IRequestHandler<GetItemsByStationQu
 
     internal static StationItemDto MapStationItem(OrderItem i) => new()
     {
+        PromotionName = i.PromotionName,
         OrderItemId = i.Id,
         OrderId = i.OrderId,
         OrderNumber = i.Order!.Number,

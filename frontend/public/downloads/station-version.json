@@ -1,8 +1,8 @@
 {
-  "versionCode": 23,
-  "versionName": "1.0.22",
+  "versionCode": 24,
+  "versionName": "1.0.23",
   "required": true,
   "apkUrl": "/downloads/grimorio-estaciones.apk",
-  "sha256": "9f11cd5fb8075c3e346331388093e93d2d310f6e4c62a0b7774fd4a6b1ba153a",
-  "message": "Reloj en la barra superior con la hora local del dispositivo en formato de 24 horas."
+  "sha256": "909a224968db15e17df98807d6885ae0afe54d63da068802263f3d7ca5127dba",
+  "message": "Combos agrupados con sus componentes indentados, promocion y progreso individual, tambien en el historial."
 }

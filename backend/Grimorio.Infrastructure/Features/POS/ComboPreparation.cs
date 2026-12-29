@@ -65,6 +65,9 @@ internal static class ComboPreparation
 
     public static OrderItemDto MapTask(OrderItemPreparationTask task, OrderItemDto parent) => new()
     {
+        ComboOrderItemId = parent.Id, ComboName = task.ComboName, ComboQuantity = parent.Quantity,
+        ComponentName = MenuItemNames.Format(task.ComponentName, task.ComponentItem?.GeneralName),
+        PromotionName = parent.PromotionName,
         CreatedAt = task.CreatedAt > parent.CreatedAt ? task.CreatedAt : parent.CreatedAt,
         Id = task.Id, OrderId = parent.OrderId, MenuItemId = task.ComponentItemId,
         ItemName = DisplayTaskName(task), StationId = task.StationId,

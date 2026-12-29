@@ -116,8 +116,14 @@ await Reject(Order(1, dishes[0].Id), "dentro de un combo");
 var draft = await Send(Order(2));
 Check(draft.Items.Count == 1 && draft.Total == 30 && draft.Items[0].PreparationTasks.Count == 3, "One priced order line, three tasks");
 Check((await Send(new GetItemsByStationQuery { BranchId = branch.Id, StationId = stations[0].Id })).Count == 0, "Draft not visible in kitchen");
+await Read(async db => await db.OrderItems.Where(i => i.OrderId == draft.Id)
+    .ExecuteUpdateAsync(update => update.SetProperty(i => i.PromotionName, "Lunes del mago hambriento")));
 var confirmed = await Send(new ConfirmOrderCommand { BranchId = branch.Id, OrderId = draft.Id });
 var parent = confirmed.Items.Single();
+Check(parent.PreparationTasks.All(t => t.ComboOrderItemId == parent.Id && t.ComboName == "Combo dragon"
+    && t.ComboQuantity == 2 && t.PromotionName == "Lunes del mago hambriento"), "Confirmation carries explicit combo grouping and promotion metadata");
+Check(parent.PreparationTasks.Single(t => t.MenuItemId == dishes[0].Id).ComponentName == "Alitas fijas - Porcion de alitas",
+    "Component display name is separate from legacy combo suffix");
 Check(parent.ItemName == "Combo dragon - Combo alitas hamburguesa limonada", "Order line includes both names");
 Check(parent.PreparationTasks.Single(t => t.MenuItemId == dishes[0].Id).ItemName == "Alitas fijas - Porcion de alitas (Combo: Combo dragon)", "Component description includes real dish and combo reference");
 await Reject(new DeleteMenuItemCommand { BranchId = branch.Id, Id = combo.Id }, "ya tiene pedidos");
@@ -127,6 +133,9 @@ for (var i = 0; i < 3; i++)
 {
     var stationItems = await Send(new GetItemsByStationQuery { BranchId = branch.Id, StationId = stations[i].Id });
     Check(stationItems.Count == 1 && stationItems[0].Quantity == 2 && stationItems[0].ItemName.Contains("Combo dragon"), "Station gets only its component and combo reference");
+    Check(stationItems[0].ComboOrderItemId == parent.Id && stationItems[0].ComboQuantity == 2
+        && stationItems[0].ComboName == "Combo dragon" && stationItems[0].PromotionName == "Lunes del mago hambriento"
+        && !string.IsNullOrWhiteSpace(stationItems[0].ComponentName), "Station filtering preserves parent identity, quantity and promotion");
     if (i == 0) Check(stationItems[0].ItemName == "Alitas fijas - Porcion de alitas (Combo: Combo dragon)", "Station query includes real component name");
 }
 await Reject(new SetOrderItemStatusCommand { BranchId = branch.Id, OrderItemId = parent.Id, Status = "Ready" }, "cada componente");
@@ -143,6 +152,9 @@ Check(detail.Status == "Ready" && detail.Items.Single().Status == "Ready", "All 
 var completed = await Send(new GetCompletedStationItemsQuery { BranchId = branch.Id, StationId = firstTask.StationId!.Value,
     Date = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5)) });
 Check(completed.Any(x => x.OrderItemId == firstTask.Id), "Completed component visible");
+Check(completed.Single(x => x.OrderItemId == firstTask.Id).ComboOrderItemId == parent.Id
+    && completed.Single(x => x.OrderItemId == firstTask.Id).PromotionName == "Lunes del mago hambriento",
+    "Completed station items preserve combo grouping");
 Check((await Send(new DeliverOrderCommand { BranchId = branch.Id, OrderId = draft.Id })).Status == "Delivered", "Completed combo can be delivered");
 // Editing the catalog does not rewrite preparation or ingredient snapshots on existing orders.
 await Send(new UpdateMenuItemCommand { BranchId = branch.Id, Id = combo.Id, MenuCategoryId = category.Id, Name = "Combo nuevo", GeneralName = combo.GeneralName,

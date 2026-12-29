@@ -95,6 +95,10 @@ public class CreateModifierSelectionDto
 
 public class OrderItemDto
 {
+    public Guid? ComboOrderItemId { get; set; }
+    public string? ComboName { get; set; }
+    public int? ComboQuantity { get; set; }
+    public string? ComponentName { get; set; }
     public DateTime CreatedAt { get; set; }
     public Guid? PromotionGroupId { get; set; }
     public decimal? PromotionCashDiscountAmount { get; set; }
@@ -260,6 +264,11 @@ public class AlexaOrderRepeatResultDto
 
 public class StationItemDto
 {
+    public Guid? ComboOrderItemId { get; set; }
+    public string? ComboName { get; set; }
+    public int? ComboQuantity { get; set; }
+    public string? ComponentName { get; set; }
+    public string? PromotionName { get; set; }
     public Guid OrderItemId { get; set; }
     public Guid OrderId { get; set; }
     public int OrderNumber { get; set; }

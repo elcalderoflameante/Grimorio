@@ -5,6 +5,7 @@ import '../core/api_config.dart';
 import '../models/completed_order.dart';
 import '../models/display_size_mode.dart';
 import '../models/station_item.dart';
+import '../models/station_item_group.dart';
 import '../models/work_station.dart';
 import '../models/kitchen_recipe.dart';
 import '../services/api_service.dart';
@@ -116,10 +117,12 @@ class StationProvider extends ChangeNotifier {
       );
     return entries
         .map(
-          (entry) => MapEntry(entry.key, [
-            ...entry.value.where((item) => item.status != 'Ready'),
-            ...entry.value.where((item) => item.status == 'Ready'),
-          ]),
+          (entry) => MapEntry(
+            entry.key,
+            StationItemGroup.fromItems(
+              entry.value,
+            ).expand((group) => group.items).toList(),
+          ),
         )
         .toList();
   }

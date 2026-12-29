@@ -70,7 +70,7 @@ class _RecipeDialogState extends State<RecipeDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            item.itemName,
+                            item.displayName,
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.bold,

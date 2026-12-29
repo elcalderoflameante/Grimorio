@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/station_item.dart';
+import '../models/station_item_group.dart';
 import '../providers/station_provider.dart';
 import 'display_size_scope.dart';
 import 'recipe_dialog.dart';
+import 'combo_group_header.dart';
 
 // Formato compacto para mostrar más pedidos sin ocultar nombres de combos.
 const double kCardWidth = 170.0;
@@ -237,7 +239,34 @@ class _OrderDetailsState extends State<_OrderDetails> {
               padding: const EdgeInsets.fromLTRB(3, 1, 5, 4),
               child: _KitchenNote(text: widget.orderNotes!),
             ),
-          ...widget.items.map((item) => _ItemRow(item: item)),
+          ...StationItemGroup.fromItems(widget.items).map(
+            (group) => group.isCombo
+                ? Column(
+                    key: ValueKey('combo-${group.key}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ComboGroupHeader(group: group),
+                      Container(
+                        margin: const EdgeInsets.only(left: 6, bottom: 4),
+                        padding: const EdgeInsets.only(left: 6),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: Color(0xFF47717A),
+                              width: 2,
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          children: group.items
+                              .map((item) => _ItemRow(item: item))
+                              .toList(),
+                        ),
+                      ),
+                    ],
+                  )
+                : _ItemRow(item: group.first),
+          ),
         ],
       ),
     );
@@ -337,7 +366,7 @@ class _ItemRow extends StatelessWidget {
                     // Nombre
                     Expanded(
                       child: Text(
-                        item.itemName,
+                        item.displayName,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,

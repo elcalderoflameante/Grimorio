@@ -32,6 +32,11 @@ class StationItem {
   final String? customerName;
   final String? orderNotes;
   final String itemName;
+  final String? comboOrderItemId;
+  final String? comboName;
+  final int? comboQuantity;
+  final String? componentName;
+  final String? promotionName;
   final int quantity;
   String? notes;
   final bool isTakeout;
@@ -51,6 +56,11 @@ class StationItem {
     this.customerName,
     this.orderNotes,
     required this.itemName,
+    this.comboOrderItemId,
+    this.comboName,
+    this.comboQuantity,
+    this.componentName,
+    this.promotionName,
     required this.quantity,
     this.notes,
     this.isTakeout = false,
@@ -71,6 +81,11 @@ class StationItem {
     customerName: json['customerName'] as String?,
     orderNotes: json['orderNotes'] as String?,
     itemName: json['itemName'] as String? ?? '',
+    comboOrderItemId: json['comboOrderItemId'] as String?,
+    comboName: json['comboName'] as String?,
+    comboQuantity: (json['comboQuantity'] as num?)?.toInt(),
+    componentName: json['componentName'] as String?,
+    promotionName: json['promotionName'] as String?,
     quantity: (json['quantity'] as num?)?.toInt() ?? 0,
     notes: json['notes'] as String?,
     isTakeout: json['isTakeout'] as bool? ?? false,
@@ -88,6 +103,15 @@ class StationItem {
         .map((e) => ModifierSelection.fromJson(e as Map<String, dynamic>))
         .toList(),
   );
+
+  bool get isComboComponent =>
+      comboOrderItemId?.isNotEmpty == true &&
+      comboName?.trim().isNotEmpty == true;
+
+  String get displayName =>
+      isComboComponent && componentName?.trim().isNotEmpty == true
+      ? componentName!
+      : itemName;
 
   String get orderLabel {
     if (tableCode != null) return 'Mesa $tableCode';

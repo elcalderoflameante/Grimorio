@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../providers/station_provider.dart';
 import '../models/completed_order.dart';
 import '../models/station_item.dart';
+import '../models/station_item_group.dart';
+import 'combo_group_header.dart';
 
 class CompletedSidebar extends StatelessWidget {
   final double width;
@@ -271,8 +273,36 @@ class _CompletedTileState extends State<_CompletedTile> {
               padding: const EdgeInsets.fromLTRB(5, 3, 5, 4),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: widget.order.items
-                    .map((item) => _ItemDetail(item: item))
+                children: StationItemGroup.fromItems(widget.order.items)
+                    .map(
+                      (group) => group.isCombo
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ComboGroupHeader(group: group, compact: true),
+                                Container(
+                                  margin: const EdgeInsets.only(
+                                    left: 4,
+                                    bottom: 3,
+                                  ),
+                                  padding: const EdgeInsets.only(left: 4),
+                                  decoration: const BoxDecoration(
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: Color(0xFF47717A),
+                                      ),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: group.items
+                                        .map((item) => _ItemDetail(item: item))
+                                        .toList(),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : _ItemDetail(item: group.first),
+                    )
                     .toList(),
               ),
             ),
@@ -315,7 +345,7 @@ class _ItemDetail extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.itemName,
+                  item.displayName,
                   style: const TextStyle(color: Colors.white70, fontSize: 8),
                 ),
                 if (modifierLabels.isNotEmpty)
