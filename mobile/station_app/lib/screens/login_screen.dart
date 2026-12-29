@@ -40,13 +40,20 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final branches = await context.read<StationProvider>().loadKdsBranches();
+      final provider = context.read<StationProvider>();
+      final saved = await provider.getSavedLogin();
+      final branches = await provider.loadKdsBranches();
       if (!mounted) return;
       setState(() {
         _branches = branches;
-        _selectedBranch = branches.length == 1 ? branches.first : null;
+        final previous = branches.where((b) => b.id == saved.branchId);
+        _selectedBranch = previous.isNotEmpty
+            ? previous.first
+            : branches.length == 1
+            ? branches.first
+            : null;
       });
-      if (branches.length == 1) await _loadUsers(branches.first);
+      if (_selectedBranch != null) await _loadUsers(_selectedBranch!);
     } catch (e) {
       if (!mounted) return;
       setState(
@@ -67,13 +74,20 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final users = await context.read<StationProvider>().loadKdsUsers(
-        branch.id,
-      );
+      final provider = context.read<StationProvider>();
+      final saved = await provider.getSavedLogin();
+      final users = await provider.loadKdsUsers(branch.id);
       if (!mounted) return;
       setState(() {
         _users = users;
-        _selectedUser = users.length == 1 ? users.first : null;
+        final previous = branch.id == saved.branchId
+            ? users.where((u) => u.id == saved.userId)
+            : <KdsUser>[];
+        _selectedUser = previous.isNotEmpty
+            ? previous.first
+            : users.length == 1
+            ? users.first
+            : null;
       });
     } catch (e) {
       if (!mounted) return;

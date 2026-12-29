@@ -27,7 +27,9 @@ class ApiService {
                 http.get(uri, headers: _headers))
             .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401) throw UnauthorizedException();
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw UnauthorizedException();
+    }
     if (response.statusCode != 200) {
       throw Exception(
         'Error $path (${response.statusCode}): '
@@ -68,7 +70,9 @@ class ApiService {
         )
         .timeout(const Duration(seconds: 15));
 
-    if (response.statusCode == 401) throw UnauthorizedException();
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw UnauthorizedException();
+    }
     if (response.statusCode != 200) {
       try {
         final body = jsonDecode(response.body);

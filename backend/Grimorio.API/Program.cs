@@ -363,7 +363,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<TableServiceHub>(AppConstants.Hubs.TableServicePath);
-app.MapHub<KitchenHub>(AppConstants.Hubs.KitchenPath);
+app.MapHub<KitchenHub>(AppConstants.Hubs.KitchenPath, options => options.CloseOnAuthenticationExpiration = true);
 app.MapHub<VoiceHub>("/hubs/voice", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

@@ -1,8 +1,8 @@
 {
-  "versionCode": 24,
-  "versionName": "1.0.23",
+  "versionCode": 25,
+  "versionName": "1.0.24",
   "required": true,
   "apkUrl": "/downloads/grimorio-estaciones.apk",
-  "sha256": "909a224968db15e17df98807d6885ae0afe54d63da068802263f3d7ca5127dba",
-  "message": "Combos agrupados con sus componentes indentados, promocion y progreso individual, tambien en el historial."
+  "sha256": "8d779978608f9b1785055e3de2ad93a656ed879cde29c8761482d51d4ece18f6",
+  "message": "Aviso antes del vencimiento, renovacion de sesion al confirmar y regreso al PIN conservando sucursal, usuario y estaciones."
 }

@@ -128,6 +128,34 @@ Despues de desplegar el frontend, la APK queda disponible en:
 https://erp.elcalderoflameante.com/downloads/grimorio-estaciones.apk
 ```
 
+## Vencimiento y renovacion de sesion
+
+La duracion la define `JWT_ACCESS_TOKEN_EXPIRATION_MINUTES` del backend (480 minutos,
+ocho horas, por defecto). La app toma el vencimiento del JWT; usarla no extiende
+automaticamente la sesion. Cinco minutos antes aparece un aviso con cuenta regresiva,
+`Continuar sesion` y `Cerrar sesion`, visible tambien cuando hay una receta abierta.
+
+Solo la confirmacion solicita `POST /api/auth/kds/renew` con el token vigente.
+El servidor comprueba tipo de cliente KDS, usuario y empleado activos, version de
+acceso, sucursal, roles y permiso actual de cocina. Emite otro JWT con el periodo
+configurado contado desde la renovacion. No acepta tokens vencidos ni utiliza el
+endpoint general `/auth/refresh`. No se guarda el PIN.
+
+Si no hay respuesta, la app vuelve al login al vencer el token y cierra los dialogos
+abiertos. Un fallo de red al renovar conserva el vencimiento anterior y permite
+reintentar; una respuesta tardia no restaura una sesion ya cerrada. Al volver del
+segundo plano se comprueba de nuevo el vencimiento. Un rechazo de autenticacion al
+reconectar vuelve al PIN en vez de iniciar reintentos indefinidos.
+
+Se conservan sucursal, usuario y estaciones para el siguiente login, siempre
+validando la lista actual de usuarios. Cambiar de sucursal descarta las estaciones
+anteriores. La conexion de cocina del servidor tambien se cierra al vencer su JWT;
+la app reconecta con el token nuevo despues de una renovacion confirmada.
+
+Desplegar el backend antes de distribuir una APK con este flujo. No requiere
+migraciones. Pruebas: `test/session_expiry_test.dart` y
+`backend/tests/KdsSession.Checks` (HTTP real y PostgreSQL temporal aislado).
+
 ## Combos en el monitor
 
 Los componentes se agrupan por la linea de combo del pedido, con el nombre y la
@@ -185,6 +213,11 @@ Las comprobaciones de datos, componentes y aislamiento de sucursal estan en
 `backend/tests/KitchenRecipe.Checks`.
 
 ## Actualizaciones
+
+Grimorio KDS `1.0.24+25` avisa cinco minutos antes de vencer la sesion y permite
+renovarla al confirmar. Sin respuesta vuelve al PIN, conservando sucursal, usuario
+y estaciones, sin guardar el PIN. Desplegar primero el backend con `/auth/kds/renew`
+y despues el frontend con la APK y el manifiesto actualizados. No requiere migraciones.
 
 Grimorio KDS `1.0.23+24` agrupa los combos en arbol en la cola y en el historial.
 Cada componente conserva su estado, opciones, observaciones y receta. Desplegar

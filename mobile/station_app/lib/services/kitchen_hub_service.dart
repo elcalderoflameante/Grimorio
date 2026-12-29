@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:signalr_netcore/signalr_client.dart';
+import 'package:signalr_netcore/errors.dart' show HttpError;
+import 'api_service.dart' show UnauthorizedException;
 import '../models/station_item.dart';
 
 typedef ItemsCallback = void Function(List<StationItem> items);
@@ -24,6 +26,12 @@ class KitchenHubService {
   OrderTableChangedCallback? onOrderTableChanged;
   ConnectionCallback? onConnectionChanged;
   Future<void> Function()? onResynchronized;
+  Future<String> Function()? readAccessToken;
+  VoidCallback? onUnauthorized;
+
+  static bool isUnauthorizedError(Object? error) =>
+      error is HttpError &&
+      (error.statusCode == 401 || error.statusCode == 403);
 
   Future<void> connect(
     String serverUrl,
@@ -38,7 +46,8 @@ class KitchenHubService {
         .withUrl(
           hubUrl,
           options: HttpConnectionOptions(
-            accessTokenFactory: () async => token,
+            accessTokenFactory: () async =>
+                readAccessToken == null ? token : await readAccessToken!(),
             skipNegotiation: false,
           ),
         )
@@ -48,6 +57,10 @@ class KitchenHubService {
     final connection = _connection!;
     _connection!.onreconnecting(({Exception? error}) {
       if (identical(connection, _connection)) {
+        if (isUnauthorizedError(error)) {
+          onUnauthorized?.call();
+          return;
+        }
         onConnectionChanged?.call(HubConnectionState.Reconnecting);
       }
     });
@@ -59,6 +72,9 @@ class KitchenHubService {
         if (!identical(connection, _connection)) return;
         onConnectionChanged?.call(HubConnectionState.Connected);
       } catch (e) {
+        if (isUnauthorizedError(e) && identical(connection, _connection)) {
+          onUnauthorized?.call();
+        }
         debugPrint('[KitchenHub] Error al recuperar estaciones: $e');
         if (identical(connection, _connection)) {
           await dispose();
@@ -68,6 +84,10 @@ class KitchenHubService {
 
     _connection!.onclose(({Exception? error}) {
       if (identical(connection, _connection)) {
+        if (isUnauthorizedError(error)) {
+          onUnauthorized?.call();
+          return;
+        }
         onConnectionChanged?.call(HubConnectionState.Disconnected);
       }
     });
@@ -119,6 +139,7 @@ class KitchenHubService {
       if (!identical(connection, _connection)) return;
       await _joinStations(connection, stationIds);
     } catch (e) {
+      if (isUnauthorizedError(e)) throw UnauthorizedException();
       debugPrint('[KitchenHub] Error al conectar: $e');
       rethrow;
     }

@@ -17,6 +17,9 @@ import 'package:station_app/services/tts_service.dart';
 
 class FakeAuth extends AuthService {
   @override
+  DateTime? getTokenExpiry(String token) =>
+      DateTime.now().add(const Duration(hours: 8));
+  @override
   Future<String?> getToken() async => 'token';
   @override
   Future<List<String>> getSavedStationIds() async => ['kitchen'];

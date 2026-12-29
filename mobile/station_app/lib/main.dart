@@ -9,6 +9,7 @@ import 'screens/login_screen.dart';
 import 'screens/station_picker_screen.dart';
 import 'screens/kds_screen.dart';
 import 'widgets/app_update_gate.dart';
+import 'widgets/session_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,14 +24,22 @@ void main() async {
   runApp(const StationApp());
 }
 
-class StationApp extends StatelessWidget {
+class StationApp extends StatefulWidget {
   const StationApp({super.key});
+
+  @override
+  State<StationApp> createState() => _StationAppState();
+}
+
+class _StationAppState extends State<StationApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => StationProvider()..init(),
       child: MaterialApp(
+        navigatorKey: _navigatorKey,
         title: 'Grimorio KDS',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark().copyWith(
@@ -44,18 +53,20 @@ class StationApp extends StatelessWidget {
         home: const AppUpdateGate(child: _RootNavigator()),
         builder: (context, child) {
           final station = context.watch<StationProvider>();
-          if (station.appState != AppState.ready) return child!;
-          return VoiceShell(
-            key: ValueKey(station.voiceSessionIdentity),
-            apiBaseUrl: station.serverUrl,
-            readToken: AuthService().getToken,
-            onChannelBusy: station.setVoiceBusy,
-            canTransmit: false,
-            autoActivate: true,
-            compact: true,
-            showStatusBar: false,
-            child: child!,
-          );
+          final content = station.appState != AppState.ready
+              ? child!
+              : VoiceShell(
+                  key: ValueKey(station.voiceSessionIdentity),
+                  apiBaseUrl: station.serverUrl,
+                  readToken: AuthService().getToken,
+                  onChannelBusy: station.setVoiceBusy,
+                  canTransmit: false,
+                  autoActivate: true,
+                  compact: true,
+                  showStatusBar: false,
+                  child: child!,
+                );
+          return SessionGate(navigatorKey: _navigatorKey, child: content);
         },
       ),
     );

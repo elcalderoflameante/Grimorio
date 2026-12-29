@@ -7,6 +7,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Grimorio.API.Authorization;
+using Grimorio.SharedKernel.Constants;
 
 namespace Grimorio.API.Controllers;
 
@@ -134,6 +135,26 @@ public class AuthController : ControllerBase
         {
             return StatusCode(500, new { message = "Error interno del servidor.", error = ex.Message });
         }
+    }
+
+    [Authorize(Policy = AppConstants.Permissions.PosKitchenView)]
+    [HttpPost("kds/renew")]
+    public async Task<IActionResult> RenewKdsSession(CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            || !Guid.TryParse(User.FindFirstValue(AppConstants.Claims.BranchId), out var branchId)
+            || !int.TryParse(User.FindFirstValue("auth_version"), out var version) || version < 0
+            || User.FindFirstValue(AppConstants.Claims.ClientType) != AppConstants.ClientTypes.Kds
+            || !long.TryParse(User.FindFirstValue("exp"), out var expires))
+            return Unauthorized(new { message = "La sesion KDS no es valida." });
+        try
+        {
+            var until = DateTimeOffset.FromUnixTimeSeconds(expires).UtcDateTime;
+            return Ok(await _mediator.Send(new RenewKdsSessionCommand(userId, branchId, version,
+                until, AppConstants.ClientTypes.Kds), ct));
+        }
+        catch (ArgumentOutOfRangeException) { return Unauthorized(); }
+        catch (UnauthorizedAccessException error) { return Unauthorized(new { message = error.Message }); }
     }
 
     [HttpGet("waitstaff/branches")]

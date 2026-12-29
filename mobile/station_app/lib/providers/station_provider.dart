@@ -23,7 +23,15 @@ class StationProvider extends ChangeNotifier {
   final DisplayPreferencesService _displayPreferences;
   final ApiService Function(String token) _apiFactory;
   final List<Duration> _reconnectDelays;
-  final Set<String> _updatingItems = {};
+  final DateTime Function() _now;
+  Timer? _sessionTimer;
+  DateTime? sessionExpiresAt;
+  int? _lastSessionSecond;
+  int _authEpoch = 0;
+  Future<void>? _endingSession;
+  bool isRenewingSession = false;
+  String? sessionRenewalError;
+  final Map<String, Object> _updatingItems = {};
   List<VoidCallback>? _pendingEvents;
   int _session = 0;
   bool _disposed = false;
@@ -37,6 +45,7 @@ class StationProvider extends ChangeNotifier {
     TtsService? tts,
     DisplayPreferencesService? displayPreferences,
     ApiService Function(String token)? apiFactory,
+    DateTime Function()? now,
     List<Duration> reconnectDelays = const [
       Duration(seconds: 2),
       Duration(seconds: 5),
@@ -49,9 +58,100 @@ class StationProvider extends ChangeNotifier {
        _tts = tts ?? TtsService(),
        _displayPreferences = displayPreferences ?? DisplayPreferencesService(),
        _apiFactory = apiFactory ?? ((token) => ApiService(token: token)),
-       _reconnectDelays = reconnectDelays;
+       _reconnectDelays = reconnectDelays,
+       _now = now ?? DateTime.now;
 
-  bool isUpdating(String itemId) => _updatingItems.contains(itemId);
+  int get sessionSecondsRemaining => sessionExpiresAt == null
+      ? 0
+      : (sessionExpiresAt!.difference(_now()).inMilliseconds / 1000)
+            .ceil()
+            .clamp(0, 1 << 31)
+            .toInt();
+  bool get sessionWarningVisible =>
+      appState != AppState.unauthenticated &&
+      sessionExpiresAt != null &&
+      sessionSecondsRemaining > 0 &&
+      sessionSecondsRemaining <= 300;
+
+  void _setSessionToken(String token) {
+    final expiry = _auth.getTokenExpiry(token);
+    if (expiry == null || !expiry.isAfter(_now())) {
+      throw UnauthorizedException();
+    }
+    _token = token;
+    sessionExpiresAt = expiry;
+    sessionRenewalError = null;
+    _lastSessionSecond = null;
+    _sessionTimer?.cancel();
+    _sessionTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => checkSession(),
+    );
+  }
+
+  bool checkSession() {
+    if (_disposed || appState == AppState.unauthenticated) return false;
+    final seconds = sessionSecondsRemaining;
+    if (sessionExpiresAt == null || seconds <= 0) {
+      unawaited(_forceLogout());
+      return false;
+    }
+    if (seconds <= 300 &&
+        (_lastSessionSecond == null || _lastSessionSecond! > 300)) {
+      notifyListeners();
+    }
+    _lastSessionSecond = seconds;
+    return true;
+  }
+
+  Future<bool> renewSession() async {
+    if (isRenewingSession || !checkSession()) return false;
+    final epoch = _authEpoch;
+    final previous = _token;
+    isRenewingSession = true;
+    sessionRenewalError = null;
+    notifyListeners();
+    try {
+      final next = await _auth.renewSession(previous);
+      if (_disposed || epoch != _authEpoch || !checkSession()) return false;
+      final expiry = _auth.getTokenExpiry(next);
+      if (expiry == null ||
+          !expiry.isAfter(_now()) ||
+          !expiry.isAfter(sessionExpiresAt!)) {
+        throw const FormatException('La renovacion no extendio la sesion.');
+      }
+      if (!await _auth.replaceToken(previous, next)) {
+        throw UnauthorizedException();
+      }
+      if (_disposed || epoch != _authEpoch || !checkSession()) return false;
+      _setSessionToken(next);
+      notifyListeners();
+      if (appState == AppState.ready) {
+        _cancelReconnect();
+        _session++;
+        _pendingEvents = null;
+        await _hub.dispose();
+        if (!_disposed && epoch == _authEpoch && appState == AppState.ready) {
+          await _startHub();
+        }
+      }
+      return true;
+    } on UnauthorizedException {
+      if (!_disposed && epoch == _authEpoch) await _forceLogout();
+      return false;
+    } catch (_) {
+      if (!_disposed && epoch == _authEpoch && checkSession()) {
+        sessionRenewalError =
+            'No se pudo renovar. Revisa la conexion y reintenta.';
+      }
+      return false;
+    } finally {
+      if (epoch == _authEpoch) isRenewingSession = false;
+      notifyListeners();
+    }
+  }
+
+  bool isUpdating(String itemId) => _updatingItems.containsKey(itemId);
 
   void _handleEvent(VoidCallback event) {
     if (_disposed || appState != AppState.ready) return;
@@ -150,33 +250,44 @@ class StationProvider extends ChangeNotifier {
       _tts.enabled = false;
     }
 
-    _token = await _auth.getToken() ?? '';
+    final savedToken = await _auth.getToken() ?? '';
     _stationIds = await _auth.getSavedStationIds();
     _stationNames = await _auth.getSavedStationNames();
 
-    if (_token.isEmpty) {
+    if (savedToken.isEmpty) {
       appState = AppState.unauthenticated;
-    } else if (_stationIds.isEmpty) {
-      appState = AppState.pickingStation;
     } else {
-      appState = AppState.ready;
-      await _startHub();
+      try {
+        _setSessionToken(savedToken);
+      } on UnauthorizedException {
+        await _forceLogout();
+        return;
+      }
+      appState = _stationIds.isEmpty ? AppState.pickingStation : AppState.ready;
+      if (appState == AppState.ready) await _startHub();
     }
     notifyListeners();
   }
 
   Future<List<KdsBranch>> loadKdsBranches() => _auth.getKdsBranches();
+  Future<KdsLoginSelection> getSavedLogin() => _auth.getSavedLogin();
 
   Future<List<KdsUser>> loadKdsUsers(String branchId) =>
       _auth.getKdsUsers(branchId);
 
   Future<void> login(String branchId, String userId, String pin) async {
+    final closing = _endingSession;
+    if (closing != null) await closing;
+    if (_disposed) return;
+    final epoch = ++_authEpoch;
     isLoading = true;
     errorMessage = null;
     notifyListeners();
 
     try {
-      _token = await _auth.login(branchId, userId, pin);
+      final token = await _auth.login(branchId, userId, pin);
+      if (_disposed || epoch != _authEpoch) return;
+      _setSessionToken(token);
       _stationIds = await _auth.getSavedStationIds();
       _stationNames = await _auth.getSavedStationNames();
 
@@ -195,33 +306,61 @@ class StationProvider extends ChangeNotifier {
   }
 
   Future<List<WorkStation>> loadStations() async {
-    final api = _apiFactory(_token);
-    return api.getStations();
+    if (!checkSession()) throw UnauthorizedException();
+    final token = _token;
+    try {
+      return await _apiFactory(token).getStations();
+    } on UnauthorizedException {
+      if (token == _token && !_disposed) await _forceLogout();
+      rethrow;
+    }
   }
 
-  Future<KitchenRecipe> loadItemRecipe(String orderItemId) =>
-      _apiFactory(_token).getItemRecipe(orderItemId);
+  Future<KitchenRecipe> loadItemRecipe(String orderItemId) async {
+    if (!checkSession()) throw UnauthorizedException();
+    final token = _token;
+    try {
+      return await _apiFactory(token).getItemRecipe(orderItemId);
+    } on UnauthorizedException {
+      if (token == _token && !_disposed) await _forceLogout();
+      rethrow;
+    }
+  }
 
   Future<void> selectStations(List<WorkStation> stations) async {
+    if (!checkSession()) return;
+    final epoch = _authEpoch;
     final selected = stations.where((s) => s.isActive).toList();
     if (selected.isEmpty) return;
 
     _stationIds = selected.map((s) => s.id).toList();
     _stationNames = selected.map((s) => s.name).toList();
     await _auth.saveStations(_stationIds, _stationNames);
+    if (_disposed || epoch != _authEpoch || !checkSession()) return;
     appState = AppState.ready;
     await _startHub();
     notifyListeners();
   }
 
   Future<void> _startHub({bool resetBackoff = true}) async {
-    if (_connecting || _disposed || appState != AppState.ready) return;
+    if (_connecting ||
+        _disposed ||
+        appState != AppState.ready ||
+        !checkSession()) {
+      return;
+    }
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     if (resetBackoff) _reconnectAttempt = 0;
     _connecting = true;
     final session = ++_session;
     _hub.onResynchronized = _loadInitialItems;
+    _hub.readAccessToken = () async => _token;
+    _hub.onUnauthorized = () {
+      if (!_disposed && appState != AppState.unauthenticated) {
+        unawaited(_forceLogout());
+      }
+    };
     _hub.onOrderTableChanged = (orderId, tableCode) => _handleEvent(() {
       final active = items.where((item) => item.orderId == orderId);
       final completed = completedOrders.where(
@@ -372,7 +511,8 @@ class StationProvider extends ChangeNotifier {
       await _loadInitialItems();
     } catch (e) {
       if (session != _session || _disposed) return;
-      if (e is UnauthorizedException) {
+      if (e is UnauthorizedException ||
+          KitchenHubService.isUnauthorizedError(e)) {
         debugPrint('[Provider] Token expirado, forzando re-login');
         await _forceLogout();
         return;
@@ -499,21 +639,42 @@ class StationProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _forceLogout() async {
+  Future<void> _forceLogout() => _endSession(
+    'Tu sesion expiro o dejo de ser valida. Vuelve a ingresar el PIN.',
+  );
+
+  Future<void> _endSession(String? message) async {
+    if (_endingSession != null) return _endingSession!;
+    final completed = Completer<void>();
+    _endingSession = completed.future;
+    _authEpoch++;
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
+    sessionExpiresAt = null;
+    sessionRenewalError = null;
+    isRenewingSession = false;
     _cancelReconnect();
     _session++;
     _pendingEvents = null;
-    await _tts.stop();
-    await _hub.dispose();
-    await _auth.logout();
     _token = '';
+    _updatingItems.clear();
+    connectionState = HubConnectionState.Disconnected;
     _stationIds = [];
     _stationNames = [];
     items = [];
     completedOrders = [];
-    errorMessage = 'Tu sesión expiró. Vuelve a iniciar sesión.';
+    errorMessage = message;
     appState = AppState.unauthenticated;
     notifyListeners();
+    try {
+      await _auth.logout();
+      await Future.wait([_tts.stop(), _hub.dispose()]);
+    } catch (error) {
+      debugPrint('[Provider] Error al cerrar la sesion: $error');
+    } finally {
+      completed.complete();
+      _endingSession = null;
+    }
   }
 
   void _checkOrderCompletion(String orderId) {
@@ -561,23 +722,26 @@ class StationProvider extends ChangeNotifier {
     String targetStatus,
   ) async {
     if (item.status == targetStatus) return true;
-    if (!_updatingItems.add(item.orderItemId)) return false;
-    final session = _session;
+    if (_updatingItems.containsKey(item.orderItemId)) return false;
+    final operation = Object();
+    _updatingItems[item.orderItemId] = operation;
+    final epoch = _authEpoch;
     final previousStatus = item.status;
     notifyListeners();
 
-    final api = _apiFactory(_token);
     try {
       var attempt = 0;
-      while (session == _session && !_disposed) {
+      while (epoch == _authEpoch && !_disposed) {
         final current = items.where((e) => e.orderItemId == item.orderItemId);
         if (current.isEmpty) return false;
         if (_statusReached(current.first.status, targetStatus)) return true;
         if (current.first.status != previousStatus) return false;
 
+        final requestToken = _token;
+        final api = _apiFactory(requestToken);
         try {
           await api.updateItemStatus(item.orderItemId, targetStatus);
-          if (session != _session || _disposed) return false;
+          if (epoch != _authEpoch || _disposed) return false;
           final latest = items.where((e) => e.orderItemId == item.orderItemId);
           if (latest.isNotEmpty && latest.first.status == previousStatus) {
             latest.first.status = targetStatus;
@@ -585,9 +749,12 @@ class StationProvider extends ChangeNotifier {
           }
           return true;
         } on UnauthorizedException {
+          if (requestToken != _token && appState != AppState.unauthenticated) {
+            continue;
+          }
           rethrow;
         } catch (e) {
-          if (session != _session || _disposed) return false;
+          if (epoch != _authEpoch || _disposed) return false;
           final index = attempt.clamp(0, _reconnectDelays.length - 1);
           final delay = _reconnectDelays[index];
           attempt++;
@@ -602,10 +769,12 @@ class StationProvider extends ChangeNotifier {
       }
       return false;
     } on UnauthorizedException {
-      if (session == _session && !_disposed) await _forceLogout();
+      if (epoch == _authEpoch && !_disposed) await _forceLogout();
       return false;
     } finally {
-      _updatingItems.remove(item.orderItemId);
+      if (identical(_updatingItems[item.orderItemId], operation)) {
+        _updatingItems.remove(item.orderItemId);
+      }
       if (_updatingItems.isEmpty &&
           errorMessage?.startsWith('Sincronizando cambios pendientes') ==
               true) {
@@ -634,12 +803,16 @@ class StationProvider extends ChangeNotifier {
   }
 
   Future<void> changeStation() async {
+    if (!checkSession()) return;
+    final epoch = _authEpoch;
     _cancelReconnect();
     _session++;
     _pendingEvents = null;
     await _tts.stop();
     await _hub.dispose();
+    if (_disposed || epoch != _authEpoch || !checkSession()) return;
     await _auth.clearStation();
+    if (_disposed || epoch != _authEpoch || !checkSession()) return;
     _stationIds = [];
     _stationNames = [];
     items = [];
@@ -648,25 +821,12 @@ class StationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> logout() async {
-    _cancelReconnect();
-    _session++;
-    _pendingEvents = null;
-    await _tts.stop();
-    await _hub.dispose();
-    await _auth.logout();
-    _token = '';
-    _stationIds = [];
-    _stationNames = [];
-    items = [];
-    completedOrders = [];
-    appState = AppState.unauthenticated;
-    notifyListeners();
-  }
+  Future<void> logout() => _endSession(null);
 
   @override
   void dispose() {
     _disposed = true;
+    _sessionTimer?.cancel();
     _cancelReconnect();
     _session++;
     _hub.dispose();
